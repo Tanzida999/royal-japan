@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Menu, Smartphone, ShoppingCart, X } from "lucide-react";
 import { ShopSelect } from "@/components/ShopSelect";
+import { AttendanceTracker } from "@/components/AttendanceTracker";
 
 export const Route = createFileRoute("/_authenticated")({
   ssr: false,
@@ -90,6 +91,7 @@ function Layout() {
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-2 text-sm sm:gap-4">
+            <AttendanceTracker />
             <Link to="/account" className="min-w-0 max-w-20 sm:max-w-48 hover:underline">
               <span className="block truncate font-medium">{me?.name}</span>
               <span className="block text-xs capitalize text-muted-foreground">{me?.manager ? "manager" : me?.role}</span>

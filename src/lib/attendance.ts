@@ -5,6 +5,21 @@ export type AttEvent = { kind: "clock_in" | "out_start" | "out_end" | "clock_out
 export type MyAttendance = { state: AttState; since: string | null; shop_id: string | null; trip_id: string | null; devices: string[]; today: AttEvent[] };
 
 export const OUT_REASONS = ["Delivery", "Buying stock", "Bank / post office", "Customer visit", "Other shop", "Lunch outside", "Other"];
+
+/** Shared by the Attendance page and the background location sender in the app layout. */
+export const myAttendanceQuery = {
+  queryKey: ["my-attendance"],
+  queryFn: async () => {
+    const { data, error } = await db.rpc("my_attendance");
+    if (error) throw new Error(friendlyError(error.message));
+    return data as MyAttendance;
+  },
+  refetchInterval: 60_000,
+  retry: false,
+};
+
+/** Japanese labour law break: 45 min for more than 6 h, 60 min for more than 8 h. */
+export const breakFor = (workedMin: number) => (workedMin > 480 ? 60 : workedMin > 360 ? 45 : 0);
 export const KIND_LABEL: Record<AttEvent["kind"], string> = { clock_in: "Clocked in", out_start: "Went out", out_end: "Back", clock_out: "Clocked out" };
 
 const DEVICE_KEY = "rj-att-credential";
