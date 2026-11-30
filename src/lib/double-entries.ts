@@ -4,6 +4,7 @@ export type Pair = {
   a_id: string; a_code: string; a_imei: string; a_imei2: string | null; a_status: string; a_added: string; a_price: number;
   b_id: string; b_code: string; b_imei: string; b_imei2: string | null; b_status: string; b_added: string; b_price: number;
   model: string; storage: string; color: string; shop: string; certain: boolean;
+  a_battery?: string; b_battery?: string; a_condition?: string; b_condition?: string; a_staff?: string; b_staff?: string;
 };
 
 export const doubleEntriesQuery = (productId?: string) => ({

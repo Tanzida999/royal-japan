@@ -1,11 +1,12 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { meQuery, jstDate, yen } from "@/lib/app";
+import { meQuery, yen } from "@/lib/app";
 import { db } from "@/lib/catalog";
 import { pageMeta } from "@/lib/metadata";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { ProductPhotos } from "@/components/ProductPhotos";
 import { doubleEntriesQuery, type Pair } from "@/lib/double-entries";
 
 export const Route = createFileRoute("/_authenticated/double-entries")({
@@ -44,11 +45,19 @@ function DoubleEntries() {
   const side = (p: Pair, s: "a" | "b") => {
     const id = s === "a" ? p.a_id : p.b_id, code = s === "a" ? p.a_code : p.b_code, imei = s === "a" ? p.a_imei : p.b_imei;
     const status = s === "a" ? p.a_status : p.b_status, added = s === "a" ? p.a_added : p.b_added, price = s === "a" ? p.a_price : p.b_price;
+    const battery = s === "a" ? p.a_battery : p.b_battery, cond = s === "a" ? p.a_condition : p.b_condition, staff = s === "a" ? p.a_staff : p.b_staff;
+    const otherBattery = s === "a" ? p.b_battery : p.a_battery, otherCond = s === "a" ? p.b_condition : p.a_condition;
     return (
       <div className="flex-1 space-y-1 rounded-md border p-2 text-sm">
         <Link to="/product/$id" params={{ id }} className="font-semibold text-primary underline">{code}</Link>
         <div className="font-mono text-xs">IMEI {imei}</div>
-        <div className="text-xs text-muted-foreground">{status === "in_stock" ? "In stock" : status} · {yen(price)} · added {jstDate(added)}</div>
+        <div className="text-xs text-muted-foreground">{status === "in_stock" ? "In stock" : status} · {yen(price)} · added {new Date(added).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}{staff ? ` · ${staff}` : ""}</div>
+        <div className="text-xs">
+          <span className={battery && otherBattery && battery !== otherBattery ? "font-semibold text-emerald-700" : ""}>Battery {battery || "—"}</span>
+          {" · "}
+          <span className={cond && otherCond && cond !== otherCond ? "font-semibold text-emerald-700" : ""}>{cond}</span>
+        </div>
+        <ProductPhotos productId={id} size="lg" />
         {canRemove && status !== "sold" && (
           <Button size="sm" variant="destructive" disabled={busy !== ""} onClick={() => void remove(p, s)}>{busy === id ? "Removing…" : `Same phone — remove ${code}`}</Button>
         )}
@@ -79,6 +88,7 @@ function DoubleEntries() {
                   {p.certain && <span className="rounded bg-destructive/10 px-2 py-0.5 text-xs font-semibold text-destructive">Same phone (IMEI 2 matches)</span>}
                 </div>
                 <div className="flex flex-col gap-2 sm:flex-row">{side(p, "a")}{side(p, "b")}</div>
+                {!p.certain && p.a_battery && p.b_battery && p.a_battery !== p.b_battery && <p className="text-xs font-semibold text-emerald-700">Battery readings differ — most likely two different phones.</p>}
                 {!p.certain && <Button size="sm" variant="outline" disabled={busy !== ""} onClick={() => void different(p)}>Checked — these are different phones</Button>}
               </li>
             ))}
