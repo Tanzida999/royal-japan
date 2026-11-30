@@ -399,7 +399,7 @@ function AddProduct() {
     setTracking("");
     setCarrier("");
     setSaved([
-      { product_code: data.product_code, model: modelName(v.model_id), storage: v.storage, selling_price: v.selling_price, imei: data.imei, color: data.color, condition: data.condition, purchase_date: jstDate(data.created_at), shop: shops.find(s => s.id === data.shop_id)?.name ?? "", battery: isBatteryStatus(battery) ? battery : battery ? Number(battery) : null },
+      { product_code: data.product_code, model: modelName(v.model_id), storage: v.storage, selling_price: v.selling_price, imei: data.imei, color: data.color, condition: data.condition, purchase_date: jstDate(data.created_at), shop: shops.find(s => s.id === data.shop_id)?.name ?? "", battery: isBatteryStatus(battery) ? battery : battery ? Number(battery) : null, ram: isAndroid ? ram : "" },
     ]);
     qc.invalidateQueries({ queryKey: ["stock"] });
     qc.invalidateQueries({ queryKey: ["suppliers"] });
@@ -456,6 +456,7 @@ function AddProduct() {
         storage: p.storage,
         selling_price: p.selling_price, imei: p.imei, color: p.color, condition: p.condition, purchase_date: jstDate(p.created_at), shop: shops.find(s => s.id === p.shop_id)?.name ?? "",
         battery: ((b) => isBatteryStatus(b) ? b! : Number(b) || null)(rows.find((r) => r.imei === p.imei)?.battery),
+        ram: isAndroidModel(p.model_id) ? rows.find((r) => r.imei === p.imei)?.ram ?? "" : "",
       })),
     );
     qc.invalidateQueries({ queryKey: ["stock"] });

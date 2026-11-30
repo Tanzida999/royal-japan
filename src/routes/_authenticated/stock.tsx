@@ -127,7 +127,7 @@ function Stock() {
                         product_code: r.product_code,
                         model: `${r.models?.brand} ${r.models?.model}`,
                         storage: r.storage,
-                        selling_price: r.selling_price, imei: r.imei, color: r.color, condition: r.condition, purchase_date: jstDate(r.created_at), shop: r.shops?.name ?? "", battery: r.battery_health ?? null,
+                        selling_price: r.selling_price, imei: r.imei, color: r.color, condition: r.condition, purchase_date: jstDate(r.created_at), shop: r.shops?.name ?? "", battery: r.battery_health ?? ((r as { specs?: Record<string, unknown> | null }).specs?.battery as string | undefined) ?? null, ram: String((r as { specs?: Record<string, unknown> | null }).specs?.ram ?? ""),
                       })
                     }
                   >
