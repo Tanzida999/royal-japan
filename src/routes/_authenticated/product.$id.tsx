@@ -15,6 +15,7 @@ import { batteryText, db, specsText } from "@/lib/catalog";
 import { EditProduct } from "@/components/EditProduct";
 import { Input } from "@/components/ui/input";
 import { doubleEntriesQuery } from "@/lib/double-entries";
+import { ImeiPhotoButton } from "@/components/ImeiPhotoButton";
 
 export const Route = createFileRoute("/_authenticated/product/$id")({
   head: () => pageMeta("Phone details — Mobile Shop Manager", "Condition photos, location and shipping tracking for one phone."),
@@ -81,7 +82,7 @@ function ProductDetail() {
         <h1 className="text-2xl font-bold">{p.models?.brand} {p.models?.model}</h1>
         <p className="text-muted-foreground">{p.storage} · {p.color} · {p.condition}{batteryText(p.battery_health, extra?.specs) ? ` · Battery ${batteryText(p.battery_health, extra?.specs)}` : ""} · {yen(p.selling_price)}</p>
         <p className="font-mono text-sm">{p.product_code} · {/^\d{15}$/.test(p.imei) ? "IMEI" : "Serial"} {p.imei}</p>
-        {/^\d{15}$/.test(p.imei) && <Imei2 productId={p.id} imei2={(p as { imei2?: string | null }).imei2 ?? null} />}
+        {/^\d{15}$/.test(p.imei) && <Imei2 productId={p.id} imei={p.imei} imei2={(p as { imei2?: string | null }).imei2 ?? null} />}
         {extra?.specs && specsText(extra.specs) && <p className="text-sm">{specsText(extra.specs)}</p>}
         {invoice && (
           <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
@@ -128,22 +129,33 @@ function ProductDetail() {
   );
 }
 
-function Imei2({ productId, imei2 }: { productId: string; imei2: string | null }) {
+function Imei2({ productId, imei, imei2 }: { productId: string; imei: string; imei2: string | null }) {
   const qc = useQueryClient();
   const [v, setV] = useState("");
   const [open, setOpen] = useState(false);
   const [err, setErr] = useState("");
   const { data: doubles = [] } = useQuery({ ...doubleEntriesQuery(productId), retry: false });
-  async function save() {
+  async function save(value = v) {
     setErr("");
-    const { error } = await db.rpc("set_product_imei2", { _product_id: productId, _imei2: v });
+    const { error } = await db.rpc("set_product_imei2", { _product_id: productId, _imei2: value });
     if (error) return setErr(error.message);
     setOpen(false); setV("");
     await qc.invalidateQueries();
   }
   return (
     <div className="space-y-1">
-      {imei2 ? <p className="font-mono text-sm">IMEI 2 {imei2}</p> : !open && <button type="button" className="text-sm text-primary underline" onClick={() => setOpen(true)}>Add IMEI 2 (dual-SIM)</button>}
+      {imei2 ? <p className="font-mono text-sm">IMEI 2 {imei2}</p> : !open && (
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" className="text-sm text-primary underline" onClick={() => setOpen(true)}>Add IMEI 2 (dual-SIM)</button>
+          <ImeiPhotoButton size="sm" label="IMEI 2 from photo" onError={setErr} onRead={async (found) => {
+            if (!found.length) return;
+            if (!found.includes(imei)) return setErr(`The photo shows ${found.join(" / ")}, not this phone's IMEI ${imei}. Is it the right phone?`);
+            const other = found.find((x) => x !== imei);
+            if (!other) return setErr("Only this IMEI is in the photo — no IMEI 2 found.");
+            await save(other);
+          }} />
+        </div>
+      )}
       {open && (
         <div className="flex flex-wrap items-center gap-2">
           <Input aria-label="IMEI 2" className="w-48 font-mono" inputMode="numeric" maxLength={15} placeholder="IMEI 2 from *#06#" value={v} onChange={(e) => setV(e.target.value.replace(/\D/g, ""))} />

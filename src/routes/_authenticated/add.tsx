@@ -26,6 +26,7 @@ import { activeSuppliersQuery, supplierProblem } from "@/lib/supplier-directory"
 import { categoriesQuery, db, PHONE_COLORS, COMPUTER_COLORS, PHONE_STORAGE, COMPUTER_DISK, COMPUTER_PROCESSORS, COMPUTER_GENERATIONS, COMPUTER_RAM, COMPUTER_DISPLAY, SERIAL_RE, BATTERY_OPTIONS, BATTERY_STATUSES, isBatteryStatus, PHONE_RAM, emptySpecs, type CategoryKind, type ComputerSpecs } from "@/lib/catalog";
 import { compressImage } from "@/lib/product-extras";
 import { ModelPicker, type PickerModel } from "@/components/ModelPicker";
+import { ImeiPhotoButton } from "@/components/ImeiPhotoButton";
 
 type StockKey = { id: string; product_code: string; imei: string; imei2?: string | null; model_id: string; storage: string | null; color: string | null; shop_id: string; status: string };
 
@@ -642,6 +643,18 @@ function AddProduct() {
                   )}
                 </div>
               )}
+              {kind === "phone" && (
+                <ImeiPhotoButton
+                  onError={(m) => setScanProblem(m)}
+                  onRead={async (found) => {
+                    if (!found.length) return;
+                    setScanProblem("");
+                    await acceptImei(found[0]!);
+                    if (found[1]) { setImei2(found[1]); setOneImei(false); }
+                    setScanNote(found[1] ? `Read from photo: IMEI ${found[0]} and IMEI 2 ${found[1]}. Check they match the phone.` : `Read IMEI ${found[0]} from the photo. IMEI 2 was not found — type it, or tick "only one IMEI" if the phone has one.`);
+                  }}
+                />
+              )}
               <CameraScan onScan={c => void acceptImei(c)} accept={(c) => { const t = toHalfWidth(c).trim().toUpperCase(); if (/^\d{8,13}$/.test(t) && isStoreCode(t)) return "That is a shop price-sticker barcode — scan the IMEI or the box JAN"; if (isJanCode(t)) return t === jan ? "Box barcode already read — now hold the IMEI barcode in the frame (cover the big box barcode with your finger)" : true; if (extractImei(t).imei) return true; if (kind !== "phone" && SERIAL_RE.test(t.replace(/\s/g, ""))) return true; return extractImei(t).problem || "Not an IMEI — keep scanning"; }} />
             </Field>
             <div className="sm:col-span-2">
@@ -802,6 +815,25 @@ function AddProduct() {
               </tbody>
             </table>
           </div>
+          <ImeiPhotoButton
+            multiple
+            label="Add phones from IMEI photos (one photo per phone)"
+            onError={(m) => setError(m)}
+            onRead={async (found) => {
+              if (!found.length) return;
+              const [a, b] = found;
+              if (rows.some((r) => r.imei === a) || existing.has(a!)) { setError(`IMEI ${a} is already in this list or in the system — skipped.`); return; }
+              setRows((rs) => {
+                const idx = rs.findIndex((r) => !r.imei);
+                const prev = [...rs].reverse().find((r) => r.imei);
+                const base = idx >= 0 ? rs[idx]! : emptyRow();
+                const row = { ...base, ...(prev && !base.model_id ? { model_id: prev.model_id, color: prev.color, storage: prev.storage, condition: prev.condition, ram: prev.ram, purchase_price: prev.purchase_price, selling_price: prev.selling_price } : {}), imei: a!, imei2: b ?? "", battery: "" };
+                return idx >= 0 ? rs.map((r, j) => (j === idx ? row : r)) : [...rs, row];
+              });
+              const g = await guessFromImei(a!);
+              if (g) setRows((rs) => rs.map((r) => (r.imei === a && r.model_id !== g.model_id ? { ...r, model_id: g.model_id, color: "", storage: "" } : r)));
+            }}
+          />
           <CameraScan accept={(c) => { const t = toHalfWidth(c).trim().toUpperCase(); if (isJanCode(t) && rows.some((r) => r.jan === t && !r.imei)) return "Box barcode already read — now hold the IMEI barcode in the frame"; return isJanCode(t) || Boolean(extractImei(t).imei) || SERIAL_RE.test(t) || (extractImei(t).problem || "Not an IMEI — keep scanning"); }} onScan={c => { const i = rows.findIndex(r => !r.imei); if (i >= 0) void acceptRowImei(i, c); else { setRows(rs => [...rs, emptyRow()]); setTimeout(() => void acceptRowImei(rows.length, c), 0); } }} />
           {bulkSimilar.some((x) => x.length) && (
             <div role="alert" className="space-y-2 rounded-lg border border-amber-400 bg-amber-50 p-3 text-sm text-amber-950">
