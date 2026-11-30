@@ -60,6 +60,7 @@ function Shops() {
   return <div className="space-y-6"><h1 className="text-2xl font-bold">Shops</h1><select aria-label="Shop profile" className="field sm:max-w-sm" value={id} onChange={e => { setId(e.target.value); setShopId(e.target.value); setMessage(""); setError(""); }}>{shops.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
     <form onSubmit={save} className="space-y-4"><ShopLogo path={profile.logo} name={profile.name} /><div className="grid gap-4 sm:grid-cols-2">{([['name','Shop name'],['address','Address'],['postal_code','Postal code'],['phone','Phone'],['email','Email']] as const).map(([key,label]) => <div className="space-y-1" key={key}><Label htmlFor={`shop-${key}`}>{label}</Label><Input id={`shop-${key}`} type={key === 'email' ? 'email' : 'text'} value={profile[key]} required={key === 'name'} onChange={e => setProfile(p => ({ ...p, [key]: e.target.value }))} /></div>)}<div className="space-y-1"><Label htmlFor="shop-logo">Logo (optional)</Label><Input id="shop-logo" type="file" accept="image/png,image/jpeg,image/webp" onChange={e => setFile(e.target.files?.[0] ?? null)} /></div></div><div className="space-y-1"><Label htmlFor="shop-footer">Receipt footer</Label><textarea id="shop-footer" className="w-full rounded-md border bg-background p-3 text-sm" rows={3} value={profile.receipt_footer} onChange={e => setProfile(p => ({ ...p, receipt_footer: e.target.value }))} /></div><Button type="submit" disabled={busy || !id}>Save shop profile</Button></form>
     {id && <ShopLocation shopId={id} />}
+    {id && <ShopReviewLink shopId={id} />}
     <div className="space-y-3 border-t pt-5"><h2 className="text-lg font-semibold">Transfer time limit</h2><Label htmlFor="transit-hours">Hours</Label><div className="flex gap-2"><Input id="transit-hours" className="w-28" type="number" min={1} max={8760} value={hours} onChange={e => setHours(e.target.value)} /><Button onClick={saveLimit} disabled={busy}>Save time limit</Button></div></div>{error && <p role="alert" className="text-destructive">{error}</p>}{message && <p role="status" className="text-primary">{message}</p>}</div>;
 }
 function ShopLocation({ shopId }: { shopId: string }) {
@@ -105,6 +106,46 @@ function ShopLocation({ shopId }: { shopId: string }) {
             <Button type="button" variant="outline" disabled={busy} onClick={() => void here()}>Use my location</Button>
             <Button type="button" disabled={busy} onClick={() => void save()}>Save location</Button>
             {data?.lat != null && <a className="text-sm text-primary underline" target="_blank" rel="noreferrer" href={`https://www.google.com/maps?q=${data.lat},${data.lng}`}>Check on map</a>}
+          </div>
+          {msg && <p role="status" className="text-sm">{msg}</p>}
+        </>
+      )}
+    </div>
+  );
+}
+
+function ShopReviewLink({ shopId }: { shopId: string }) {
+  const qc = useQueryClient();
+  const { data, error: loadError } = useQuery({
+    queryKey: ["shop-review-url", shopId],
+    queryFn: async () => {
+      const { data, error } = await db.from("shops").select("review_url").eq("id", shopId).maybeSingle();
+      if (error) throw new Error("Run the review-link database update first");
+      return (data as { review_url: string | null } | null)?.review_url ?? "";
+    },
+  });
+  const [url, setUrl] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState("");
+  useEffect(() => { setUrl(data ?? ""); setMsg(""); }, [data]);
+  async function save() {
+    setBusy(true); setMsg("");
+    const { error } = await db.rpc("set_shop_review_url", { _shop_id: shopId, _url: url });
+    setBusy(false);
+    if (error) return setMsg(error.message);
+    await qc.invalidateQueries({ queryKey: ["shop-review-url", shopId] });
+    setMsg(url.trim() ? "Saved. New receipts from this shop print a QR code for a Google review." : "Removed. Receipts no longer print the review QR code.");
+  }
+  return (
+    <div className="space-y-3 border-t pt-5">
+      <h2 className="text-lg font-semibold">Google review link (QR on receipts)</h2>
+      <p className="text-sm text-muted-foreground">Paste this shop's Google review link. Every new receipt then prints a QR code: 「Googleで口コミをお願いします」. Get the link in Google Business Profile → "Ask for reviews" → copy, or use https://search.google.com/local/writereview?placeid=… with the shop's place ID.</p>
+      {loadError ? <p className="text-sm text-destructive">{(loadError as Error).message}</p> : (
+        <>
+          <div className="flex flex-wrap items-end gap-2">
+            <Input className="min-w-72 flex-1" value={url} placeholder="https://g.page/r/…/review" onChange={(e) => setUrl(e.target.value)} />
+            <Button type="button" disabled={busy} onClick={() => void save()}>Save link</Button>
+            {data && <a className="text-sm text-primary underline" target="_blank" rel="noreferrer" href={data}>Test link</a>}
           </div>
           {msg && <p role="status" className="text-sm">{msg}</p>}
         </>

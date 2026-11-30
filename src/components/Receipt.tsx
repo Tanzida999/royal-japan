@@ -1,4 +1,5 @@
 import { yen } from "@/lib/app";
+import { QRCodeSVG } from "qrcode.react";
 import { ShopLogo } from "./ShopLogo";
 
 export type ReceiptData = {
@@ -28,6 +29,8 @@ export type ReceiptData = {
   delivery?: string | undefined;
   addressee?: string | undefined;
   purpose?: string | undefined;
+  /** Google review link of the shop: printed as a QR code */
+  review_url?: string | null;
 };
 
 export function Receipt({ receipt, format = "thermal" }: { receipt: ReceiptData; format?: "thermal" | "a4" }) {
@@ -63,6 +66,14 @@ export function Receipt({ receipt, format = "thermal" }: { receipt: ReceiptData;
       <div className="text-xs">Staff: {receipt.staff}</div>
       {receipt.note && <div className="space-y-1 border-t pt-2"><div className="text-xs font-bold">Notes</div><div className="whitespace-pre-wrap break-words text-xs">{receipt.note}</div></div>}
       <div className="whitespace-pre-wrap pt-2 text-center text-xs">{receipt.footer || "Thank you!"}</div>
+      {receipt.review_url && (
+        <div className="flex flex-col items-center gap-1 border-t pt-2 text-center text-xs">
+          <div className="font-bold">Googleで口コミをお願いします ★★★★★</div>
+          <div>Please leave us a Google review</div>
+          <QRCodeSVG value={receipt.review_url} size={104} level="M" marginSize={1} />
+          <div className="text-[10px]">スマホのカメラで読み取ってください</div>
+        </div>
+      )}
     </div>
   );
 }
