@@ -113,6 +113,12 @@ function AddProduct() {
   const [imei2, setImei2] = useState("");
   const [sameOk, setSameOk] = useState(false);
   const [oneImei, setOneImei] = useState(false);
+  // camera: which IMEI is being scanned (single form uses imei/imei2; bulk uses row + step)
+  const imeiNow = useRef({ i1: "", i2: "" });
+  imeiNow.current = { i1: imei, i2: imei2 };
+  const [camStep, setCamStepState] = useState<{ row: number; step: 1 | 2 }>({ row: -1, step: 1 });
+  const camStepRef = useRef(camStep);
+  const setCamStep = (v: { row: number; step: 1 | 2 }) => { camStepRef.current = v; setCamStepState(v); };
 
   // Keep the unfinished entry if the page reloads (e.g. iPhone reloads the tab after checking Settings → About)
   const draftKey = me?.id ? `add-product-draft:${me.id}` : "";
@@ -655,7 +661,30 @@ function AddProduct() {
                   }}
                 />
               )}
-              <CameraScan onScan={c => void acceptImei(c)} accept={(c) => { const t = toHalfWidth(c).trim().toUpperCase(); if (/^\d{8,13}$/.test(t) && isStoreCode(t)) return "That is a shop price-sticker barcode — scan the IMEI or the box JAN"; if (isJanCode(t)) return t === jan ? "Box barcode already read — now hold the IMEI barcode in the frame (cover the big box barcode with your finger)" : true; if (extractImei(t).imei) return true; if (kind !== "phone" && SERIAL_RE.test(t.replace(/\s/g, ""))) return true; return extractImei(t).problem || "Not an IMEI — keep scanning"; }} />
+              <CameraScan
+                title={kind !== "phone" ? "Scanning for serial / IMEI" : !imei ? "Scanning for IMEI 1" : !imei2 ? "Scanning for IMEI 2" : "IMEI 1 and IMEI 2 scanned ✓"}
+                actions={(close) => kind === "phone" && imei && !imei2 ? <Button type="button" variant="secondary" onClick={() => { setOneImei(true); close(); }}>This phone has only one IMEI</Button> : null}
+                onScan={(c) => {
+                  const t = toHalfWidth(c).trim().toUpperCase();
+                  if (isJanCode(t)) { void acceptImei(c); return imeiNow.current.i1 ? "✓ Box barcode read. Now scan IMEI 2." : "✓ Box barcode read (model filled). Now scan IMEI 1."; }
+                  if (kind !== "phone") { void acceptImei(c); return; }
+                  const both = (t.match(/\d+/g) ?? []).find((r) => r.length === 30 && isValidImei(r.slice(0, 15)) && isValidImei(r.slice(15)));
+                  if (both) { void acceptImei(both); setScanNote(`✓ Scanned IMEI 1 ${both.slice(0, 15)} and IMEI 2 ${both.slice(15)}.`); return; }
+                  const v = extractImei(t).imei;
+                  const cur = imeiNow.current;
+                  if (!cur.i1 || cur.i2) {
+                    if (cur.i2) setImei2("");
+                    imeiNow.current = { i1: v, i2: "" };
+                    void acceptImei(v);
+                    if (existing.has(v)) return; // already in the system: close and show the warning
+                    return `✓ Scanned IMEI 1: ${v}. Now scan IMEI 2 (the second IMEI barcode).`;
+                  }
+                  if (v === cur.i1) return `That is IMEI 1 again (${v}). Scan the other barcode: IMEI 2.`;
+                  setImei2(v); setOneImei(false);
+                  imeiNow.current = { ...cur, i2: v };
+                  setScanNote(`✓ Scanned IMEI 1 ${cur.i1} and IMEI 2 ${v}.`);
+                }}
+                accept={(c) => { const t = toHalfWidth(c).trim().toUpperCase(); if (/^\d{8,13}$/.test(t) && isStoreCode(t)) return "That is a shop price-sticker barcode — scan the IMEI or the box JAN"; if (isJanCode(t)) return t === jan ? "Box barcode already read — now hold the IMEI barcode in the frame (cover the big box barcode with your finger)" : true; if (extractImei(t).imei) return true; if (kind !== "phone" && SERIAL_RE.test(t.replace(/\s/g, ""))) return true; return extractImei(t).problem || "Not an IMEI — keep scanning"; }} />
             </Field>
             <div className="sm:col-span-2">
               <Field label="Model (type a few letters or tap a brand)">
@@ -834,7 +863,34 @@ function AddProduct() {
               if (g) setRows((rs) => rs.map((r) => (r.imei === a && r.model_id !== g.model_id ? { ...r, model_id: g.model_id, color: "", storage: "" } : r)));
             }}
           />
-          <CameraScan accept={(c) => { const t = toHalfWidth(c).trim().toUpperCase(); if (isJanCode(t) && rows.some((r) => r.jan === t && !r.imei)) return "Box barcode already read — now hold the IMEI barcode in the frame"; return isJanCode(t) || Boolean(extractImei(t).imei) || SERIAL_RE.test(t) || (extractImei(t).problem || "Not an IMEI — keep scanning"); }} onScan={c => { const i = rows.findIndex(r => !r.imei); if (i >= 0) void acceptRowImei(i, c); else { setRows(rs => [...rs, emptyRow()]); setTimeout(() => void acceptRowImei(rows.length, c), 0); } }} />
+          <CameraScan
+            label="Scan phones with camera"
+            title={camStep.step === 2 && camStep.row >= 0 ? `Row ${camStep.row + 1}: scanning for IMEI 2` : `Row ${(rows.findIndex((r) => !r.imei) + 1) || rows.length + 1}: scanning for IMEI 1`}
+            actions={() => camStep.step === 2 && camStep.row >= 0 ? (
+              <Button type="button" variant="secondary" onClick={() => { setRow(camStep.row, { oneImei: true }); setCamStep({ row: -1, step: 1 }); }}>Only one IMEI — next phone</Button>
+            ) : null}
+            accept={(c) => { const t = toHalfWidth(c).trim().toUpperCase(); if (isJanCode(t) && rows.some((r) => r.jan === t && !r.imei)) return "Box barcode already read — now hold the IMEI barcode in the frame"; return isJanCode(t) || Boolean(extractImei(t).imei) || SERIAL_RE.test(t) || (extractImei(t).problem || "Not an IMEI — keep scanning"); }}
+            onScan={(c) => {
+              const t = toHalfWidth(c).trim().toUpperCase();
+              const st = camStepRef.current;
+              const v = extractImei(t).imei;
+              const both = (t.match(/\d+/g) ?? []).find((r) => r.length === 30 && isValidImei(r.slice(0, 15)) && isValidImei(r.slice(15)));
+              if (st.step === 2 && st.row >= 0 && v && !isJanCode(t)) {
+                if (v === rows[st.row]?.imei) return `Row ${st.row + 1}: that is IMEI 1 again. Scan the other barcode: IMEI 2.`;
+                setRow(st.row, { imei2: v, oneImei: false });
+                setCamStep({ row: -1, step: 1 });
+                return `✓ Row ${st.row + 1}: IMEI 2 scanned (${v}). Next phone: scan IMEI 1.`;
+              }
+              let i = rows.findIndex((r) => !r.imei);
+              if (i < 0) { i = rows.length; setRows((rs) => [...rs, emptyRow()]); }
+              const row = i;
+              setTimeout(() => void acceptRowImei(row, both ? both.slice(0, 15) : c), 0);
+              if (isJanCode(t)) return `✓ Row ${row + 1}: box barcode read. Now scan IMEI 1.`;
+              if (both) { setTimeout(() => setRow(row, { imei2: both.slice(15) }), 0); return `✓ Row ${row + 1}: IMEI 1 and IMEI 2 scanned. Next phone: scan IMEI 1.`; }
+              if (!v) return; // serial number (computer): one code per row
+              setCamStep({ row, step: 2 });
+              return `✓ Row ${row + 1}: IMEI 1 scanned (${v}). Now scan IMEI 2.`;
+            }} />
           {bulkSimilar.some((x) => x.length) && (
             <div role="alert" className="space-y-2 rounded-lg border border-amber-400 bg-amber-50 p-3 text-sm text-amber-950">
               <p className="font-semibold">Possible double entry: some phones look like phones already in stock (same model, storage, colour and IMEI model code).</p>

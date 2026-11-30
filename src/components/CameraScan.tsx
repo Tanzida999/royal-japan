@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Camera } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
@@ -9,13 +9,20 @@ type Detector = { detect: (src: HTMLVideoElement) => Promise<{ rawValue: string 
  * - Uses the back camera at high resolution (phone) and the browser's built-in fast
  *   barcode reader when available, otherwise ZXing limited to the formats we use.
  * - `accept` lets the caller skip wrong barcodes on a box (EID, serial…) and keep scanning.
+ * - `onScan` may return a message: the camera then stays open (e.g. "IMEI 1 scanned — now scan IMEI 2").
+ * - `title` is shown in large text while scanning (e.g. "Scanning for IMEI 1").
  */
-export function CameraScan({ onScan, accept, label = "Scan with camera" }: {
-  onScan: (code: string) => void;
+export function CameraScan({ onScan, accept, label = "Scan with camera", title, actions }: {
+  onScan: (code: string) => void | string;
   accept?: (code: string) => string | true; // true = use it, string = reason it was skipped
   label?: string;
+  title?: string;
+  /** extra buttons inside the camera window; call the given close() to close it */
+  actions?: (close: () => void) => ReactNode;
 }) {
   const [open, setOpen] = useState(false);
+  const [status, setStatus] = useState("");
+  const last = useRef({ code: "", at: 0 });
   const [error, setError] = useState("");
   const [skipped, setSkipped] = useState("");
   const video = useRef<HTMLVideoElement>(null);
@@ -33,10 +40,14 @@ export function CameraScan({ onScan, accept, label = "Scan with camera" }: {
 
     const handle = (text: string) => {
       if (disposed) return false;
+      // the same barcode is seen in many frames: ignore repeats for 2 seconds
+      if (text === last.current.code && Date.now() - last.current.at < 2000) return false;
       const ok = acceptRef.current ? acceptRef.current(text) : true;
       if (ok !== true) { setSkipped(ok); return false; }
+      last.current = { code: text, at: Date.now() };
+      const more = callback.current(text);
+      if (typeof more === "string") { setStatus(more); setSkipped(""); return false; } // keep scanning
       disposed = true;
-      callback.current(text);
       setOpen(false);
       return true;
     };
@@ -91,18 +102,23 @@ export function CameraScan({ onScan, accept, label = "Scan with camera" }: {
 
   return (
     <>
-      <Button type="button" variant="outline" onClick={() => { setError(""); setSkipped(""); setOpen(true); }}><Camera className="size-4" />{label}</Button>
+      <Button type="button" variant="outline" onClick={() => { setError(""); setSkipped(""); setStatus(""); last.current = { code: "", at: 0 }; setOpen(true); }}><Camera className="size-4" />{label}</Button>
       {open && (
         <div role="dialog" aria-label="Scan barcode with camera" className="fixed inset-0 z-50 flex items-center justify-center bg-background/95 p-4">
           <div className="w-full max-w-lg space-y-3">
+            {title && <p className="text-center text-xl font-bold text-primary" aria-live="polite">{title}</p>}
             <div className="relative">
               <video ref={video} muted playsInline autoPlay className="aspect-video w-full rounded-md bg-muted object-cover" />
               <div className="pointer-events-none absolute inset-x-[10%] top-1/2 h-1/3 -translate-y-1/2 rounded-md border-2 border-primary" />
             </div>
             <p className="text-sm text-muted-foreground">Hold one barcode inside the box, 10–15 cm from the camera, and keep it still.</p>
+            {status && <p className="rounded-md bg-emerald-50 p-2 text-sm font-semibold text-emerald-800" aria-live="polite">{status}</p>}
             {skipped && <p className="text-sm font-semibold text-amber-600">{skipped}</p>}
             {error && <p className="text-destructive">{error}</p>}
-            <Button variant="outline" onClick={() => setOpen(false)}>Close camera</Button>
+            <div className="flex flex-wrap gap-2">
+              {actions?.(() => setOpen(false))}
+              <Button variant="outline" onClick={() => setOpen(false)}>Close camera</Button>
+            </div>
           </div>
         </div>
       )}
