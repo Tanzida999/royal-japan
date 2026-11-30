@@ -399,7 +399,7 @@ function AddProduct() {
     setTracking("");
     setCarrier("");
     setSaved([
-      { product_code: data.product_code, model: modelName(v.model_id), storage: v.storage, selling_price: v.selling_price, imei: data.imei, color: data.color, condition: data.condition, purchase_date: jstDate(data.created_at), shop: shops.find(s => s.id === data.shop_id)?.name ?? "", battery: isBatteryStatus(battery) ? battery : battery ? Number(battery) : null, ram: isAndroid ? ram : "" },
+      { product_code: data.product_code, model: modelName(v.model_id), storage: v.storage, selling_price: v.selling_price, imei: data.imei, color: data.color, condition: data.condition, purchase_date: jstDate(data.created_at), shop: shops.find(s => s.id === data.shop_id)?.name ?? "", battery: isBatteryStatus(battery) ? battery : battery ? Number(battery) : null, ram: isAndroid ? ram : isComputer ? specs.ram : "", cpu: isComputer ? [specs.processor, specs.generation].filter(Boolean).join(" ") : "" },
     ]);
     qc.invalidateQueries({ queryKey: ["stock"] });
     qc.invalidateQueries({ queryKey: ["suppliers"] });
