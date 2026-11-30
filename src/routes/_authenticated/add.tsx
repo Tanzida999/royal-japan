@@ -388,7 +388,8 @@ function AddProduct() {
     if (!staffCode) return setError("Your account has no staff code. Ask the owner to set one.");
     const supplierError = supplierProblem(supplier, activeSuppliers);
     if (supplierError) return setError(supplierError);
-    if (imeiError) return setError(imeiError);
+    if (!imei.trim()) return setError(kind === "phone" ? "Scan or type the IMEI first (at the top of the form)." : "Scan or type the IMEI / serial number first.");
+    if (imeiError) return setError(`IMEI: ${imeiError}`);
     if (imei2Error) return setError(imei2Error);
     if (kind === "phone" && !battery) return setError("Pick the battery health shown on the phone (Settings → Battery). Don't guess 100%.");
     if (kind === "phone" && !imei2 && !oneImei) return setError("Type IMEI 2 from *#06#, or tick \"This phone has only one IMEI\".");
@@ -762,8 +763,8 @@ function AddProduct() {
               <label className="flex items-center gap-2 font-semibold"><input type="checkbox" className="size-5" checked={sameOk} onChange={(e) => setSameOk(e.target.checked)} /> I checked with *#06# — this is a different phone</label>
             </div>
           )}
-          {error && <p className="text-sm text-destructive">{error}</p>}
-          <Button type="submit" disabled={busy || !staffCode || Boolean(imeiError) || Boolean(imei2Error) || (similar.length > 0 && !sameOk) || Boolean(supplierProblem(supplier, activeSuppliers))} className="w-full sm:w-auto">
+          {error && <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/5 p-2 text-sm font-semibold text-destructive">{error}</p>}
+          <Button type="submit" disabled={busy} className="w-full sm:w-auto">
             {busy ? "Saving…" : "Save Product"}
           </Button>
         </form>
@@ -898,11 +899,11 @@ function AddProduct() {
               <label className="flex items-center gap-2 font-semibold"><input type="checkbox" className="size-5" checked={sameOk} onChange={(e) => setSameOk(e.target.checked)} /> I checked with *#06# — these are different phones</label>
             </div>
           )}
-          {error && <p className="text-sm text-destructive">{error}</p>}
+          {error && <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/5 p-2 text-sm font-semibold text-destructive">{error}</p>}
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" onClick={() => setRows((rs) => [...rs, emptyRow()])}>Add row</Button>
             <Button variant="outline" disabled={rows.length <= 1} onClick={() => { setRows((rs) => rs.slice(0, -1)); setRowPhotos((all) => { all[rows.length - 1]?.forEach((x) => URL.revokeObjectURL(x.url)); return all.slice(0, rows.length - 1); }); }}>Remove last row</Button>
-            <Button onClick={saveAll} disabled={busy || !staffCode || Boolean(supplierProblem(supplier, activeSuppliers))}>{busy ? "Saving…" : `Save all (${rows.length})`}</Button>
+            <Button onClick={saveAll} disabled={busy}>{busy ? "Saving…" : `Save all (${rows.length})`}</Button>
           </div>
         </div>
       )}
