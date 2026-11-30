@@ -62,6 +62,7 @@ function Layout() {
     { to: "/transfers", label: "Transfers" },
     { to: "/suppliers", label: "Suppliers" },
     { to: "/attendance", label: "Attendance" },
+    { to: "/double-entries", label: "Double entries" },
     ...(me?.role === "owner" || me?.manager ? [{ to: "/attendance-report", label: "Attendance report" }] : []),
     ...(me?.role === "owner"
       ? [

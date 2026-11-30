@@ -3,6 +3,7 @@ export const SUPPLIER_PAYMENTS = ["Cash", "Bank", "Due", "Partial"] as const;
 export type BulkRow = {
   battery?: string;
   ram?: string;
+  imei2?: string;
   jan?: string;
   model_id: string;
   imei: string;

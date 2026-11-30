@@ -55,3 +55,5 @@
   - While "out", the page sends `attendance_track` about every minute (only while the page is open; web apps can't track in the background). Points in `attendance_points`.
   - `attendance_month(date)` gives one row per staff per JST day. A day without clock-out counts 0 h until a manager adds it (`attendance_add_manual`, audit logged).
 - `log_event` only allows a fixed list of actions. Server functions log with `log_app_event` (no list, not callable by clients). `add_model` and `set_receipt_note` were switched to it.
+
+- IMEI 2 / double entries (`20261130060000_imei2_double_entries.sql`, applied live 2026-11-30): `products.imei2`; trigger `guard_imei_pair` blocks a number already used as IMEI 1 or IMEI 2 anywhere. Add Product asks IMEI 2 for phones and warns (must tick a box) when a not-sold phone in the same shop has the same model/storage/colour and IMEI model code (first 8 digits). `/double-entries` lists pairs (`possible_double_entries`); owner/manager can `remove_double_entry` (not sold; copy in audit log; the removed IMEI becomes IMEI 2 of the kept one) or anyone in the shop can `mark_not_double`.

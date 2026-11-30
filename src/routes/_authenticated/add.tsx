@@ -27,6 +27,8 @@ import { categoriesQuery, db, PHONE_COLORS, COMPUTER_COLORS, PHONE_STORAGE, COMP
 import { compressImage } from "@/lib/product-extras";
 import { ModelPicker, type PickerModel } from "@/components/ModelPicker";
 
+type StockKey = { id: string; product_code: string; imei: string; imei2?: string | null; model_id: string; storage: string | null; color: string | null; shop_id: string; status: string };
+
 export const Route = createFileRoute("/_authenticated/add")({
   head: () => pageMeta("Add Product — Mobile Shop Manager", "Register individual phones or bulk purchases with verified staff badges."),
   component: AddProduct,
@@ -107,6 +109,8 @@ function AddProduct() {
   const [scanProblem, setScanProblem] = useState("");
   const [scanNote, setScanNote] = useState("");
   const [already, setAlready] = useState<ProductRow | null>(null);
+  const [imei2, setImei2] = useState("");
+  const [sameOk, setSameOk] = useState(false);
 
   // Keep the unfinished entry if the page reloads (e.g. iPhone reloads the tab after checking Settings → About)
   const draftKey = me?.id ? `add-product-draft:${me.id}` : "";
@@ -195,10 +199,12 @@ function AddProduct() {
     setScanProblem("");
     resolvedImei.current = v;
     setImei(v);
+    { const both = (toHalfWidth(raw).match(/\d+/g) ?? []).find((r) => r.length === 30 && r.startsWith(v)); if (both && isValidImei(both.slice(15))) setImei2(both.slice(15)); }
     if (existing.has(v)) {
       beep(false);
       // Already in the system: show what it is and fill the fields so staff can see it
-      const { data: found } = await supabase.from("products").select(PRODUCT_SELECT).eq("imei", v).maybeSingle();
+      let { data: found, error: findErr } = await supabase.from("products").select(PRODUCT_SELECT).or(`imei.eq.${v},imei2.eq.${v}`).limit(1).maybeSingle();
+      if (findErr) ({ data: found } = await supabase.from("products").select(PRODUCT_SELECT).eq("imei", v).maybeSingle());
       const f = found as unknown as ProductRow | null;
       setAlready(f);
       if (f) {
@@ -258,16 +264,37 @@ function AddProduct() {
     queryKey: ["stock", "imeis"],
 
     queryFn: async () => {
-      const { data, error } = await supabase.from("products").select("imei");
-      if (error) throw error;
-      return data.map((d) => d.imei);
+      const all: StockKey[] = [];
+      let cols = "id, product_code, imei, imei2, model_id, storage, color, shop_id, status";
+      for (let from = 0; ; from += 1000) {
+        const res = await db.from("products").select(cols).range(from, from + 999);
+        if (res.error && cols.includes("imei2")) { cols = cols.replace("imei2, ", ""); from -= 1000; continue; } // before the IMEI 2 update
+        if (res.error) throw res.error;
+        all.push(...(res.data as StockKey[]));
+        if ((res.data ?? []).length < 1000) break;
+      }
+      return all;
     },
   });
-  const existing = new Set(existingImeis);
+  const existing = new Set(existingImeis.flatMap((d) => (d.imei2 ? [d.imei, d.imei2] : [d.imei])));
+  /** Same shop + model + storage + colour + IMEI model code, not sold: maybe the same dual-SIM phone entered with its other IMEI. */
+  const lookalikes = (row: { imei: string; model_id: string; storage: string; color: string }) =>
+    !/^\d{15}$/.test(row.imei) || !row.model_id ? [] : existingImeis.filter((d) =>
+      d.status !== "sold" && d.shop_id === shopId && d.model_id === row.model_id && d.imei !== row.imei && d.imei.slice(0, 8) === row.imei.slice(0, 8)
+      && (d.storage ?? "").toLowerCase() === (row.storage ?? "").toLowerCase() && (d.color ?? "").toLowerCase() === (row.color ?? "").toLowerCase());
+  const imei2Error = !imei2 ? "" : !/^\d{15}$/.test(imei2) ? "IMEI 2 must be 15 digits" : imei2 === imei ? "IMEI 2 is the same as IMEI 1" : existing.has(imei2) ? "IMEI 2 is already in the system — this phone was already added. Don't add it again." : "";
+  const similar = !bulk && kind === "phone" && !imei2 ? lookalikes({ imei, model_id: modelId, storage, color }) : [];
+  const bulkSimilar = bulk ? rows.map((r) => (r.imei2 ? [] : lookalikes(r))) : [];
   const imeiError = !imei ? "" : kind !== "phone" && SERIAL_RE.test(imei) && !/^\d+$/.test(imei)
     ? (existing.has(imei) ? "This serial number already exists" : "")
     : imeiProblem(imei, existing);
-  const rowStatus = validateBulkRows(rows, existing, (mid) => modelKind(mid) !== "phone").map((st, i) => st !== "OK" ? st : photoProblem(rows[i]?.condition ?? "New", rowPhotos[i]?.length ?? 0) || "OK");
+  const rowStatus = validateBulkRows(rows, existing, (mid) => modelKind(mid) !== "phone").map((st, i) => {
+    if (st !== "OK") return st;
+    const r = rows[i]; const v = r?.imei2 ?? "";
+    if (v && !/^\d{15}$/.test(v)) return "IMEI 2 must be 15 digits";
+    if (v && (v === r.imei || existing.has(v) || rows.some((o, k) => k !== i && (o.imei === v || o.imei2 === v)))) return "IMEI 2 already used — same phone twice?";
+    return photoProblem(r?.condition ?? "New", rowPhotos[i]?.length ?? 0) || "OK";
+  });
   const photoError = photoProblem(condition, photos.length);
 
   function trackingOk() {
@@ -277,8 +304,12 @@ function AddProduct() {
   }
 
   /** Photos + tracking after the product exists; returns problems (product is already saved). */
-  async function afterSave(productId: string, blobs: Blob[], batteryPct = "", phoneRam = "") {
+  async function afterSave(productId: string, blobs: Blob[], batteryPct = "", phoneRam = "", secondImei = "") {
     const problems: string[] = [];
+    if (secondImei) {
+      const { error } = await db.rpc("set_product_imei2", { _product_id: productId, _imei2: secondImei });
+      if (error) problems.push(`IMEI 2 not saved: ${error.message}`);
+    }
     const extra: Record<string, string> = {};
     if (isBatteryStatus(batteryPct)) extra.battery = batteryPct;
     if (phoneRam) extra.ram = phoneRam;
@@ -346,6 +377,8 @@ function AddProduct() {
     const supplierError = supplierProblem(supplier, activeSuppliers);
     if (supplierError) return setError(supplierError);
     if (imeiError) return setError(imeiError);
+    if (imei2Error) return setError(imei2Error);
+    if (similar.length && !sameOk) return setError("Check the warning about a possible double entry first");
     if (photoError) return setError(photoError);
     const te = trackingOk();
     if (te) return setError(te);
@@ -386,7 +419,8 @@ function AddProduct() {
       setBusy(false);
       return setError(error.message.includes("duplicate") ? "This IMEI or product code already exists" : error.message);
     }
-    const problems = [...(await afterSave(data.id, photos.map((x) => x.blob), battery, isAndroid ? ram : "")), ...(await saveInvoice([data.id]))];
+    const problems = [...(await afterSave(data.id, photos.map((x) => x.blob), battery, isAndroid ? ram : "", imei2)), ...(await saveInvoice([data.id]))];
+    setImei2(""); setSameOk(false);
     if (jan) void learnSku(jan, v.model_id, v.storage, v.color);
     setJan(""); setJanKnown(false);
     setSpecs(emptySpecs());
@@ -420,6 +454,7 @@ function AddProduct() {
     if (pe) return setError(pe);
     if (rows.length === 0) return setError("Add at least one phone");
     if (rowStatus.some((s) => s !== "OK")) return setError("Fix every row first — all rows must be OK");
+    if (bulkSimilar.some((x) => x.length) && !sameOk) return setError("Check the warning about possible double entries first");
     setBusy(true);
     const items = rows.map((r) => ({
       ...r,
@@ -439,7 +474,7 @@ function AddProduct() {
     const problems: string[] = [];
     for (const [i, p] of (data ?? []).entries()) {
       const idx = rows.findIndex((r) => r.imei.trim() === p.imei);
-      problems.push(...(await afterSave(p.id, (rowPhotos[idx >= 0 ? idx : i] ?? []).map((x) => x.blob), rows[idx >= 0 ? idx : i]?.battery ?? "", isAndroidModel(p.model_id) ? rows[idx >= 0 ? idx : i]?.ram ?? "" : "")).map((m) => `${p.product_code}: ${m}`));
+      problems.push(...(await afterSave(p.id, (rowPhotos[idx >= 0 ? idx : i] ?? []).map((x) => x.blob), rows[idx >= 0 ? idx : i]?.battery ?? "", isAndroidModel(p.model_id) ? rows[idx >= 0 ? idx : i]?.ram ?? "" : "", rows[idx >= 0 ? idx : i]?.imei2 ?? "")).map((m) => `${p.product_code}: ${m}`));
     }
     problems.push(...(await saveInvoice((data ?? []).map((p) => p.id))));
     for (const r of rows) if (r.jan && r.model_id) void learnSku(r.jan, r.model_id, r.storage, r.color);
@@ -590,6 +625,13 @@ function AddProduct() {
                 </div>
               )}
               {scanNote && !scanProblem && <p className="text-xs text-primary">{scanNote}</p>}
+              {kind === "phone" && (
+                <div className="space-y-1 pt-1">
+                  <Input aria-label="IMEI 2" className="font-mono" inputMode="numeric" maxLength={15} autoComplete="off" placeholder="IMEI 2 (dual-SIM phones — see *#06#)"
+                    value={imei2} onChange={(e) => { setImei2(toHalfWidth(e.target.value).replace(/\D/g, "").slice(0, 15)); setSameOk(false); }} />
+                  {imei2Error && <p role="alert" className="text-xs font-semibold text-destructive">{imei2Error}</p>}
+                </div>
+              )}
               <CameraScan onScan={c => void acceptImei(c)} accept={(c) => { const t = toHalfWidth(c).trim().toUpperCase(); if (/^\d{8,13}$/.test(t) && isStoreCode(t)) return "That is a shop price-sticker barcode — scan the IMEI or the box JAN"; if (isJanCode(t)) return t === jan ? "Box barcode already read — now hold the IMEI barcode in the frame (cover the big box barcode with your finger)" : true; if (extractImei(t).imei) return true; if (kind !== "phone" && SERIAL_RE.test(t.replace(/\s/g, ""))) return true; return extractImei(t).problem || "Not an IMEI — keep scanning"; }} />
             </Field>
             <div className="sm:col-span-2">
@@ -660,8 +702,16 @@ function AddProduct() {
             <PhotoPicker photos={photos} onChange={setPhotos} />
             {photoError && <p className="text-xs text-destructive">{photoError}</p>}
           </Field>
+          {similar.length > 0 && (
+            <div role="alert" className="space-y-2 rounded-lg border border-amber-400 bg-amber-50 p-3 text-sm text-amber-950">
+              <p className="font-semibold">Is this the same phone as one already in stock?</p>
+              <ul className="list-disc pl-5">{similar.map((d) => <li key={d.id}><Link className="font-semibold underline" to="/product/$id" params={{ id: d.id }}>{d.product_code}</Link> · IMEI {d.imei}</li>)}</ul>
+              <p>Same model, storage, colour and IMEI model code in this shop. Dual-SIM phones have <strong>two IMEIs</strong>. Dial <strong>*#06#</strong> on this phone: if one of its IMEIs is listed above, it is <strong>already added — don't save</strong>. Otherwise type its IMEI 2 above, or tick the box.</p>
+              <label className="flex items-center gap-2 font-semibold"><input type="checkbox" className="size-5" checked={sameOk} onChange={(e) => setSameOk(e.target.checked)} /> I checked with *#06# — this is a different phone</label>
+            </div>
+          )}
           {error && <p className="text-sm text-destructive">{error}</p>}
-          <Button type="submit" disabled={busy || !staffCode || Boolean(imeiError) || Boolean(supplierProblem(supplier, activeSuppliers))} className="w-full sm:w-auto">
+          <Button type="submit" disabled={busy || !staffCode || Boolean(imeiError) || Boolean(imei2Error) || (similar.length > 0 && !sameOk) || Boolean(supplierProblem(supplier, activeSuppliers))} className="w-full sm:w-auto">
             {busy ? "Saving…" : "Save Product"}
           </Button>
         </form>
@@ -713,6 +763,11 @@ function AddProduct() {
                           }
                         }}
                       />
+                      {modelKind(r.model_id) === "phone" && (
+                        <Input aria-label={`IMEI 2 row ${i + 1}`} className="mt-1 min-w-40 font-mono text-xs" inputMode="numeric" maxLength={15} autoComplete="off" placeholder="IMEI 2 (dual SIM)"
+                          value={r.imei2 ?? ""} onChange={(e) => setRow(i, { imei2: toHalfWidth(e.target.value).replace(/\D/g, "").slice(0, 15) })} />
+                      )}
+                      {(bulkSimilar[i]?.length ?? 0) > 0 && <p className="mt-1 max-w-48 text-xs font-semibold text-amber-700">Maybe the same phone as {bulkSimilar[i]!.map((d) => d.product_code).join(", ")}</p>}
                     </td>
                     <td className="p-1"><div className="min-w-32"><ColorSelect value={r.color} onChange={(v) => setRow(i, { color: v })} options={modelKind(r.model_id) === "computer" ? COMPUTER_COLORS : PHONE_COLORS} /></div></td>
                     <td className="p-1"><select className="field min-w-24" aria-label="Storage" value={r.storage} onChange={(e) => setRow(i, { storage: e.target.value })}><option value="">—</option>{(modelKind(r.model_id) === "computer" ? COMPUTER_DISK : PHONE_STORAGE).map((o) => <option key={o} value={o}>{o}</option>)}{r.storage && !(modelKind(r.model_id) === "computer" ? COMPUTER_DISK : PHONE_STORAGE).includes(r.storage) && <option value={r.storage}>{r.storage}</option>}</select></td>
@@ -735,6 +790,13 @@ function AddProduct() {
             </table>
           </div>
           <CameraScan accept={(c) => { const t = toHalfWidth(c).trim().toUpperCase(); if (isJanCode(t) && rows.some((r) => r.jan === t && !r.imei)) return "Box barcode already read — now hold the IMEI barcode in the frame"; return isJanCode(t) || Boolean(extractImei(t).imei) || SERIAL_RE.test(t) || (extractImei(t).problem || "Not an IMEI — keep scanning"); }} onScan={c => { const i = rows.findIndex(r => !r.imei); if (i >= 0) void acceptRowImei(i, c); else { setRows(rs => [...rs, emptyRow()]); setTimeout(() => void acceptRowImei(rows.length, c), 0); } }} />
+          {bulkSimilar.some((x) => x.length) && (
+            <div role="alert" className="space-y-2 rounded-lg border border-amber-400 bg-amber-50 p-3 text-sm text-amber-950">
+              <p className="font-semibold">Possible double entry: some phones look like phones already in stock (same model, storage, colour and IMEI model code).</p>
+              <p>Dual-SIM phones have two IMEIs. Dial <strong>*#06#</strong> on each phone: if the other IMEI shown is already in stock, it is the same phone — remove that row. Or type IMEI 2 in the row.</p>
+              <label className="flex items-center gap-2 font-semibold"><input type="checkbox" className="size-5" checked={sameOk} onChange={(e) => setSameOk(e.target.checked)} /> I checked with *#06# — these are different phones</label>
+            </div>
+          )}
           {error && <p className="text-sm text-destructive">{error}</p>}
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" onClick={() => setRows((rs) => [...rs, emptyRow()])}>Add row</Button>
