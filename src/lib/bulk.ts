@@ -4,6 +4,8 @@ export type BulkRow = {
   battery?: string;
   ram?: string;
   imei2?: string;
+  /** staff confirmed the phone has only one IMEI */
+  oneImei?: boolean;
   jan?: string;
   model_id: string;
   imei: string;

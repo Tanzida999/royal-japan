@@ -111,6 +111,7 @@ function AddProduct() {
   const [already, setAlready] = useState<ProductRow | null>(null);
   const [imei2, setImei2] = useState("");
   const [sameOk, setSameOk] = useState(false);
+  const [oneImei, setOneImei] = useState(false);
 
   // Keep the unfinished entry if the page reloads (e.g. iPhone reloads the tab after checking Settings → About)
   const draftKey = me?.id ? `add-product-draft:${me.id}` : "";
@@ -291,6 +292,10 @@ function AddProduct() {
   const rowStatus = validateBulkRows(rows, existing, (mid) => modelKind(mid) !== "phone").map((st, i) => {
     if (st !== "OK") return st;
     const r = rows[i]; const v = r?.imei2 ?? "";
+    if (r && modelKind(r.model_id) === "phone") {
+      if (!r.battery) return "Pick battery health (from the phone)";
+      if (!v && !r.oneImei) return "Add IMEI 2 from *#06# (or tick 1 IMEI)";
+    }
     if (v && !/^\d{15}$/.test(v)) return "IMEI 2 must be 15 digits";
     if (v && (v === r.imei || existing.has(v) || rows.some((o, k) => k !== i && (o.imei === v || o.imei2 === v)))) return "IMEI 2 already used — same phone twice?";
     return photoProblem(r?.condition ?? "New", rowPhotos[i]?.length ?? 0) || "OK";
@@ -378,6 +383,8 @@ function AddProduct() {
     if (supplierError) return setError(supplierError);
     if (imeiError) return setError(imeiError);
     if (imei2Error) return setError(imei2Error);
+    if (kind === "phone" && !battery) return setError("Pick the battery health shown on the phone (Settings → Battery). Don't guess 100%.");
+    if (kind === "phone" && !imei2 && !oneImei) return setError("Type IMEI 2 from *#06#, or tick \"This phone has only one IMEI\".");
     if (similar.length && !sameOk) return setError("Check the warning about a possible double entry first");
     if (photoError) return setError(photoError);
     const te = trackingOk();
@@ -420,7 +427,7 @@ function AddProduct() {
       return setError(error.message.includes("duplicate") ? "This IMEI or product code already exists" : error.message);
     }
     const problems = [...(await afterSave(data.id, photos.map((x) => x.blob), battery, isAndroid ? ram : "", imei2)), ...(await saveInvoice([data.id]))];
-    setImei2(""); setSameOk(false);
+    setImei2(""); setSameOk(false); setOneImei(false);
     if (jan) void learnSku(jan, v.model_id, v.storage, v.color);
     setJan(""); setJanKnown(false);
     setSpecs(emptySpecs());
@@ -630,6 +637,9 @@ function AddProduct() {
                   <Input aria-label="IMEI 2" className="font-mono" inputMode="numeric" maxLength={15} autoComplete="off" placeholder="IMEI 2 (dual-SIM phones — see *#06#)"
                     value={imei2} onChange={(e) => { setImei2(toHalfWidth(e.target.value).replace(/\D/g, "").slice(0, 15)); setSameOk(false); }} />
                   {imei2Error && <p role="alert" className="text-xs font-semibold text-destructive">{imei2Error}</p>}
+                  {!imei2 && (
+                    <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={oneImei} onChange={(e) => setOneImei(e.target.checked)} /> This phone has only one IMEI (*#06# shows one number)</label>
+                  )}
                 </div>
               )}
               <CameraScan onScan={c => void acceptImei(c)} accept={(c) => { const t = toHalfWidth(c).trim().toUpperCase(); if (/^\d{8,13}$/.test(t) && isStoreCode(t)) return "That is a shop price-sticker barcode — scan the IMEI or the box JAN"; if (isJanCode(t)) return t === jan ? "Box barcode already read — now hold the IMEI barcode in the frame (cover the big box barcode with your finger)" : true; if (extractImei(t).imei) return true; if (kind !== "phone" && SERIAL_RE.test(t.replace(/\s/g, ""))) return true; return extractImei(t).problem || "Not an IMEI — keep scanning"; }} />
@@ -686,7 +696,7 @@ function AddProduct() {
             )}
             <Field label="Battery health">
               <select className="field" aria-label="Battery health" value={battery} onChange={(e) => setBattery(e.target.value)}>
-                <option value="">Not checked</option>
+                <option value="">{kind === "phone" ? "Select (required)…" : "Not checked"}</option>
                 {BATTERY_STATUSES.map((b) => <option key={b} value={b}>{b}</option>)}
                 {BATTERY_OPTIONS.map((n) => <option key={n} value={n}>{n}%</option>)}
               </select>
@@ -758,7 +768,7 @@ function AddProduct() {
                           if (e.key === "Enter" && !e.nativeEvent.isComposing) {
                             e.preventDefault();
                             if (!(await acceptRowImei(i, r.imei))) return;
-                            if (i === rows.length - 1) setRows((rs) => [...rs, { ...emptyRow(), model_id: r.model_id, color: r.color, storage: r.storage, condition: r.condition, battery: r.battery, ram: r.ram, jan: r.jan, purchase_price: r.purchase_price, selling_price: r.selling_price }]);
+                            if (i === rows.length - 1) setRows((rs) => [...rs, { ...emptyRow(), model_id: r.model_id, color: r.color, storage: r.storage, condition: r.condition, ram: r.ram, jan: r.jan, purchase_price: r.purchase_price, selling_price: r.selling_price }]);
                             else bulkImeiRefs.current[i + 1]?.focus();
                           }
                         }}
@@ -766,6 +776,9 @@ function AddProduct() {
                       {modelKind(r.model_id) === "phone" && (
                         <Input aria-label={`IMEI 2 row ${i + 1}`} className="mt-1 min-w-40 font-mono text-xs" inputMode="numeric" maxLength={15} autoComplete="off" placeholder="IMEI 2 (dual SIM)"
                           value={r.imei2 ?? ""} onChange={(e) => setRow(i, { imei2: toHalfWidth(e.target.value).replace(/\D/g, "").slice(0, 15) })} />
+                      )}
+                      {modelKind(r.model_id) === "phone" && !r.imei2 && (
+                        <label className="mt-1 flex items-center gap-1 text-xs"><input type="checkbox" checked={Boolean(r.oneImei)} onChange={(e) => setRow(i, { oneImei: e.target.checked })} /> 1 IMEI</label>
                       )}
                       {(bulkSimilar[i]?.length ?? 0) > 0 && <p className="mt-1 max-w-48 text-xs font-semibold text-amber-700">Maybe the same phone as {bulkSimilar[i]!.map((d) => d.product_code).join(", ")}</p>}
                     </td>
@@ -776,7 +789,7 @@ function AddProduct() {
                         {CONDITIONS.map((c) => <option key={c}>{c}</option>)}
                       </select>
                     </td>
-                    <td className="p-1"><select className="field min-w-28" aria-label="Battery health" value={r.battery ?? ""} onChange={(e) => setRow(i, { battery: e.target.value })}><option value="">—</option>{BATTERY_STATUSES.map((b) => <option key={b} value={b}>{b}</option>)}{BATTERY_OPTIONS.map((n) => <option key={n} value={n}>{n}%</option>)}</select></td>
+                    <td className="p-1"><select className="field min-w-28" aria-label="Battery health" value={r.battery ?? ""} onChange={(e) => setRow(i, { battery: e.target.value })}><option value="">Select…</option>{BATTERY_STATUSES.map((b) => <option key={b} value={b}>{b}</option>)}{BATTERY_OPTIONS.map((n) => <option key={n} value={n}>{n}%</option>)}</select></td>
                     <td className="p-1">{isAndroidModel(r.model_id) ? <select className="field min-w-20" aria-label={`RAM row ${i + 1}`} value={r.ram ?? ""} onChange={(e) => setRow(i, { ram: e.target.value })}><option value="">—</option>{PHONE_RAM.map((o) => <option key={o} value={o}>{o}</option>)}</select> : <span className="block p-2 text-xs text-muted-foreground">—</span>}</td>
                     <td className="p-1"><Input className="min-w-24" inputMode="numeric" value={r.purchase_price} onChange={(e) => setRow(i, { purchase_price: e.target.value.replace(/\D/g, "") })} /></td>
                     <td className="p-1"><Input className="min-w-24" inputMode="numeric" value={r.selling_price} onChange={(e) => setRow(i, { selling_price: e.target.value.replace(/\D/g, "") })} /></td>

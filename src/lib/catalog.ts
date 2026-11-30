@@ -38,6 +38,7 @@ export const BATTERY_NORMAL = "Normal";
 /** Battery choices that are not a % (saved in specs.battery). */
 export const BATTERY_STATUSES = [
   BATTERY_NORMAL,
+  "Sealed (new in box)",
   "Service (needs replacing)",
   "Replaced – genuine",
   "Replaced – non-genuine",
