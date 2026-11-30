@@ -117,6 +117,7 @@ function Report() {
           </table>
         </div>
       )}
+      <FingerprintPhones onMessage={setMessage} />
       <p className="text-xs text-muted-foreground">Hours = clock in → clock out (time outside the shop is included). A day with no clock-out counts 0 hours until you add the missed clock-out. Times are Japan time.</p>
       {dayView && <DayDetail {...dayView} onClose={() => setDayView(null)} />}
       {fix && <FixDialog {...fix} onClose={() => setFix(null)} onSaved={() => { setFix(null); void qc.invalidateQueries({ queryKey: ["attendance-month"] }); }} />}
@@ -196,5 +197,42 @@ function FixDialog({ staff_id, name, day, onClose, onSaved }: { staff_id: string
         <div className="flex gap-2"><Button disabled={busy || note.trim().length < 3 || !time} onClick={() => void save()}>{busy ? "Saving…" : "Save"}</Button><Button variant="ghost" onClick={onClose}>Cancel</Button></div>
       </DialogContent>
     </Dialog>
+  );
+}
+
+function FingerprintPhones({ onMessage }: { onMessage: (m: string) => void }) {
+  const qc = useQueryClient();
+  const { data = [] } = useQuery({
+    queryKey: ["attendance-devices"],
+    queryFn: async () => {
+      const { data: devs, error } = await db.from("attendance_devices").select("staff_id, label, created_at").order("created_at");
+      if (error) return [];
+      const ids = [...new Set((devs ?? []).map((d: { staff_id: string }) => d.staff_id))];
+      const { data: people } = ids.length ? await db.from("profiles").select("id, name, staff_code").in("id", ids) : { data: [] };
+      const byId = new Map((people ?? []).map((p: { id: string; name: string; staff_code: string }) => [p.id, p]));
+      return (devs ?? []).map((d: { staff_id: string; label: string; created_at: string }) => ({ ...d, person: byId.get(d.staff_id) }));
+    },
+  });
+  async function reset(id: string, name: string) {
+    if (!window.confirm(`Reset the fingerprint phone of ${name}? They must set it up again on their phone.`)) return;
+    const { error } = await db.rpc("reset_attendance_device", { _staff_id: id });
+    onMessage(error ? friendlyError(error.message) : `Fingerprint reset for ${name}. They can now set it up again on their phone.`);
+    await qc.invalidateQueries({ queryKey: ["attendance-devices"] });
+  }
+  return (
+    <div className="space-y-2 rounded-lg border p-3">
+      <h2 className="font-semibold">Fingerprint phones</h2>
+      <p className="text-xs text-muted-foreground">Each staff member can clock in only from the phone (and browser) where they set up their fingerprint. If they changed phone, or their phone says "no passkey for this site", press Reset and let them set it up again.</p>
+      {data.length === 0 ? <p className="text-sm text-muted-foreground">Nobody has set up a fingerprint yet.</p> : (
+        <ul className="divide-y text-sm">
+          {data.map((d) => (
+            <li key={d.staff_id} className="flex items-center gap-3 py-2">
+              <span className="mr-auto"><strong>{d.person?.name ?? "Staff"}</strong> <span className="text-xs text-muted-foreground">{d.person?.staff_code} · {d.label}</span></span>
+              <Button size="sm" variant="outline" onClick={() => void reset(d.staff_id, d.person?.name ?? "this staff member")}>Reset</Button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }

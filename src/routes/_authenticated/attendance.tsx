@@ -40,6 +40,8 @@ function Attendance() {
   const state = att?.state ?? "off";
   const devices = att?.devices ?? [];
   const thisPhone = savedCredential();
+  // the fingerprint key was made on another phone/browser (or this browser's data was cleared)
+  const otherPhone = devices.length > 0 && !devices.includes(thisPhone);
   const hasDevice = devices.length > 0;
   const shopName = (id: string | null) => shops.find((s) => s.id === id)?.name ?? "";
 
@@ -63,7 +65,12 @@ function Attendance() {
       if (e) throw new Error(e.message);
       qc.setQueryData(["my-attendance"], data);
       setPicking(false); setReason("");
-    } catch (e) { setError(friendlyError(e)); }
+    } catch (e) {
+      const m = friendlyError(e);
+      setError(otherPhone && /cancel|timed out|NotAllowed/i.test(m)
+        ? "No fingerprint key for this site on this phone. Your fingerprint was set up on another phone or browser. Use that phone, or ask the owner/manager to reset it (Attendance report → Fingerprint phones), then set it up again here."
+        : m);
+    }
     finally { setBusy(""); }
   }
 
@@ -147,7 +154,11 @@ function Attendance() {
               </div>
             </>
           )}
-          {thisPhone && !devices.includes(thisPhone) && <p className="text-xs text-muted-foreground">Fingerprint was set up on a different phone. Use that phone, or ask the manager to reset it.</p>}
+          {otherPhone && (
+            <p className="rounded-lg border border-amber-400 bg-amber-50 p-3 text-sm text-amber-950">
+              Your fingerprint is set up on <strong>another phone or browser</strong>. If your phone says "no passkey / no key for this site", use the phone you set it up on (same browser), or ask the owner/manager to reset it in <strong>Attendance report → Fingerprint phones</strong>, then press "Set up fingerprint" here.
+            </p>
+          )}
         </div>
       )}
 
