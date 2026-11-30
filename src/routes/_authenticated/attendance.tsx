@@ -95,7 +95,7 @@ function Attendance() {
           {state !== "off" && (
             <>
               <Button variant="destructive" className="h-20 w-full text-xl" disabled={busy !== ""} onClick={() => void punch("clock_out")}><LogOut className="size-6" /> {busy === "clock_out" ? "Checking…" : "Clock out"}</Button>
-              <p className="flex items-start gap-2 rounded-lg border bg-muted/40 p-3 text-sm"><MapPin className="mt-0.5 size-4 shrink-0" /> While you are clocked in, the app saves your location about every 2 minutes whenever it is open (any page). Lunch break is allowed: 45 min for more than 6 hours, 60 min for more than 8 hours.</p>
+              <p className="flex items-start gap-2 rounded-lg border bg-muted/40 p-3 text-sm"><MapPin className="mt-0.5 size-4 shrink-0" /> While you are clocked in, the app saves your location about every 2 minutes whenever it is open (any page).</p>
             </>
           )}
           {otherPhone && (
