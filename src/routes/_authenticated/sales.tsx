@@ -1,7 +1,7 @@
 import { pageMeta } from "@/lib/metadata";
 import { useCurrentShop, settingsQuery } from "@/lib/shop-context";
 import { createFileRoute } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { jstDate, jstDateTime, meQuery, shopsQuery, yen } from "@/lib/app";
@@ -47,6 +47,7 @@ type SaleRow = {
 
 function Sales() {
   const { data: me } = useQuery(meQuery);
+  const qc = useQueryClient();
   const isOwner = me?.role === "owner";
   const { data: shops = [] } = useQuery(shopsQuery);
   const [search, setSearch] = useState("");
@@ -59,6 +60,10 @@ function Sales() {
   const [receiptId, setReceiptId] = useState("");
   const [noteDraft, setNoteDraft] = useState("");
   const [noteMsg, setNoteMsg] = useState("");
+  const canFixDate = isOwner || Boolean(me?.manager);
+  const [dateDraft, setDateDraft] = useState("");
+  const [dateReason, setDateReason] = useState("");
+  const [dateMsg, setDateMsg] = useState("");
   const [format, setFormat] = useState<"thermal" | "a4">("thermal");
   const [reprintError, setReprintError] = useState("");
   const [channel, setChannel] = useState("");
@@ -130,6 +135,25 @@ function Sales() {
                 if (error) return setNoteMsg(/set_receipt_note/.test(error.message) ? "Ask the owner to run the receipt-notes database update." : error.message);
                 setReceipt({ ...receipt, note: String(data ?? "") }); setNoteMsg("Saved");
               }}>Save note</Button>
+            </div>
+          </div>
+        )}
+        {receiptId && canFixDate && (
+          <div className="no-print mx-auto max-w-md space-y-2 rounded-xl border bg-card p-3">
+            <p className="text-sm font-medium">Sold on an earlier day?</p>
+            <p className="text-xs text-muted-foreground">If this sale was made on an earlier day and entered late, set the real sale date. The time stays the same. The change is saved in the activity log.</p>
+            <div className="flex flex-wrap items-end gap-2">
+              <label className="space-y-1 text-sm">Real sale date<Input type="date" value={dateDraft} max={new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10)} onChange={(e) => { setDateDraft(e.target.value); setDateMsg(""); }} /></label>
+              <label className="min-w-40 flex-1 space-y-1 text-sm">Reason<Input value={dateReason} maxLength={300} placeholder="Sold on this day, entered late" onChange={(e) => { setDateReason(e.target.value); setDateMsg(""); }} /></label>
+            </div>
+            <div className="flex items-center justify-end gap-2">
+              {dateMsg && <span className="mr-auto text-sm text-muted-foreground">{dateMsg}</span>}
+              <Button size="sm" disabled={!dateDraft || dateReason.trim().length < 3} onClick={async () => {
+                const { data, error } = await db.rpc("set_sale_date", { _receipt_id: receiptId, _day: dateDraft, _reason: dateReason });
+                if (error) return setDateMsg(/set_sale_date/.test(error.message) ? "Ask the owner to run the sale-date database update." : error.message);
+                setReceipt({ ...receipt, date: jstDateTime(String(data)) }); setDateMsg("Sale date changed"); setDateReason("");
+                await qc.invalidateQueries({ queryKey: ["sales-list"] });
+              }}>Change date</Button>
             </div>
           </div>
         )}
@@ -227,7 +251,7 @@ function Sales() {
                           const { data, error } = await supabase.from("receipts").select("*").eq("id", r.receipt_id).single();
                           if (error) return setReprintError(error.message);
                           const view = receiptView(data);
-                          setReceipt(view); setReceiptId(data.id); setNoteDraft(view.note ?? ""); setNoteMsg("");
+                          setReceipt(view); setReceiptId(data.id); setNoteDraft(view.note ?? ""); setNoteMsg(""); setDateDraft(new Date(new Date(data.created_at).getTime() + 9 * 3600_000).toISOString().slice(0, 10)); setDateReason(""); setDateMsg("");
                         } else {
                           setReceiptId(""); setReceipt({ shop: r.shops?.name ?? "", receipt_no: r.receipt_no, date: jstDateTime(r.created_at), item: `${p?.models?.brand} ${p?.models?.model} ${p?.storage} ${p?.color}`, imei: p?.imei ?? "", price: r.sale_price, payment: r.payment, customer: r.customer_name ?? "", staff: staffName(r) });
                         }
