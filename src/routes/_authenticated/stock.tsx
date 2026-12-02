@@ -2,6 +2,7 @@ import { logEvent } from "@/lib/audit";
 import { pageMeta } from "@/lib/metadata";
 import { useCurrentShop, settingsQuery } from "@/lib/shop-context";
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { PhoneLookup } from "@/components/PhoneLookup";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { db } from "@/lib/catalog";
@@ -95,6 +96,7 @@ function Stock() {
       <div className="page-toolbar">
         <h1 className="mr-auto text-2xl font-bold">Stock ({filtered.length})</h1>
         <Input className="w-full sm:w-64" placeholder="Search code, IMEI, model, staff…" value={search} onChange={(e) => setSearch(e.target.value)} />
+        <PhoneLookup />
         <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" checked={hasTracking} onChange={(e) => setHasTracking(e.target.checked)} />Has tracking</label>
 
       </div>

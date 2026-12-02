@@ -8,6 +8,7 @@ import { MAX_PHOTOS } from "@/lib/product-extras";
 import { uploadProductPhotos } from "@/lib/product-photos";
 import { ProductHistory } from "@/components/ProductHistory";
 import { ProductPhotos } from "@/components/ProductPhotos";
+import { PhoneTimeline } from "@/components/PhoneTimeline";
 import { PhotoPicker, type PickedPhoto } from "@/components/PhotoPicker";
 import { TrackButton, TrackingEditor } from "@/components/TrackingEditor";
 import { Button } from "@/components/ui/button";
@@ -119,12 +120,17 @@ function ProductDetail() {
         <h2 className="font-semibold">Shipping tracking</h2>
         {canEdit ? <TrackingEditor key={`${p.carrier}-${p.tracking_number}`} productId={id} carrier={p.carrier} number={p.tracking_number} /> : <div className="flex items-center gap-2 text-sm">{p.carrier ? `${p.carrier} ${p.tracking_number}` : "No tracking"}<TrackButton carrier={p.carrier} number={p.tracking_number} /></div>}
       </div>
-      {me?.role === "owner" && (
-        <div className="space-y-3 rounded-xl border bg-card p-4 sm:p-6">
-          <h2 className="font-semibold">History</h2>
-          <ProductHistory productId={id} productCode={p.product_code} />
-        </div>
-      )}
+      <div className="space-y-3 rounded-xl border bg-card p-4 sm:p-6">
+        <h2 className="font-semibold">Phone history</h2>
+        <p className="text-xs text-muted-foreground">Everything that happened to this phone: added, changes, photos, transfers between shops, sale.</p>
+        <PhoneTimeline productId={id} />
+        {me?.role === "owner" && (
+          <details className="pt-2 text-sm">
+            <summary className="cursor-pointer text-muted-foreground">Full technical log (owner)</summary>
+            <div className="mt-2"><ProductHistory productId={id} productCode={p.product_code} /></div>
+          </details>
+        )}
+      </div>
     </div>
   );
 }
