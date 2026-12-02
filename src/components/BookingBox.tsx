@@ -23,7 +23,8 @@ export function BookingBox({ productId, canBook }: { productId: string; canBook:
 
   async function book() {
     setBusy(true); setMsg("");
-    const until = new Date(`${day}T21:00:00+09:00`).toISOString(); // end of that shop day
+    // end of that shop day, but never more than 5 days from now (the database checks this too)
+    const until = new Date(Math.min(new Date(`${day}T21:00:00+09:00`).getTime(), Date.now() + 5 * 86_400_000 - 60_000)).toISOString();
     const { error } = await db.rpc("book_product", { _product_id: productId, _customer: customer, _customer_phone: phone, _until: until, _note: note });
     setBusy(false);
     if (error) return setMsg(/book_product/.test(error.message) ? "Ask the owner to run the booking database update." : error.message);
@@ -59,7 +60,7 @@ export function BookingBox({ productId, canBook }: { productId: string; canBook:
       <div className="grid gap-2 sm:grid-cols-2">
         <label className="space-y-1">Customer name<Input value={customer} maxLength={100} onChange={(e) => setCustomer(e.target.value)} /></label>
         <label className="space-y-1">Phone (optional)<Input value={phone} maxLength={30} inputMode="tel" onChange={(e) => setPhone(e.target.value)} /></label>
-        <label className="space-y-1">Booked until<Input type="date" value={day} min={plusDays(0)} max={plusDays(30)} onChange={(e) => setDay(e.target.value)} /></label>
+        <label className="space-y-1">Booked until (max 5 days)<Input type="date" value={day} min={plusDays(0)} max={plusDays(5)} onChange={(e) => setDay(e.target.value)} /></label>
         <label className="space-y-1">Note (optional)<Input value={note} maxLength={300} placeholder="Deposit ¥10,000 paid" onChange={(e) => setNote(e.target.value)} /></label>
       </div>
       {msg && <p className="text-destructive">{msg}</p>}
