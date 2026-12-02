@@ -9,6 +9,14 @@ import { Input } from "@/components/ui/input";
 export type PickerModel = { id: string; brand: string; model: string; sort?: number | null; category_id?: string | null };
 type Category = { id: string; name: string; kind?: string; active?: boolean };
 
+const RECENT_KEY = "rj-recent-models";
+function readRecent(): string[] {
+  try { const v = JSON.parse(localStorage.getItem(RECENT_KEY) ?? "[]"); return Array.isArray(v) ? v.filter((x) => typeof x === "string").slice(0, 8) : []; } catch { return []; }
+}
+function pushRecent(id: string) {
+  try { localStorage.setItem(RECENT_KEY, JSON.stringify([id, ...readRecent().filter((x) => x !== id)].slice(0, 8))); } catch { /* private mode */ }
+}
+
 const norm = (s: string) => toHalfWidth(s).toLowerCase().replace(/[\s\-_()（）]+/g, "");
 const words = (s: string) => toHalfWidth(s).toLowerCase().split(/\s+/).filter(Boolean);
 
@@ -71,6 +79,8 @@ export const ModelPicker = forwardRef<HTMLInputElement, Props>(function ModelPic
   const [adding, setAdding] = useState<{ brand: string; model: string; category: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [showAll, setShowAll] = useState(false);
+  const [recentIds, setRecentIds] = useState<string[]>(() => (typeof window === "undefined" ? [] : readRecent()));
 
   const scoped = useMemo(() => (categoryId ? models.filter((m) => m.category_id === categoryId) : models), [models, categoryId]);
   const brands = useMemo(() => {
@@ -78,11 +88,15 @@ export const ModelPicker = forwardRef<HTMLInputElement, Props>(function ModelPic
     for (const m of scoped) count.set(m.brand, (count.get(m.brand) ?? 0) + 1);
     return [...count.entries()].sort((a, b) => b[1] - a[1]).map(([b]) => b);
   }, [scoped]);
-  const results = useMemo(() => searchModels(scoped, q, brand, compact ? 12 : 40), [scoped, q, brand, compact]);
+  const results = useMemo(() => searchModels(scoped, q, brand, compact ? 12 : 300), [scoped, q, brand, compact]);
   const selected = models.find((m) => m.id === value) ?? null;
   const activeCats = categories.filter((c) => c.active !== false);
 
-  function pick(m: PickerModel) { onChange(m); setQ(""); setOpen(false); setAdding(null); setError(""); }
+  function pick(m: PickerModel) { pushRecent(m.id); setRecentIds(readRecent()); onChange(m); setQ(""); setOpen(false); setAdding(null); setError(""); setShowAll(false); }
+  const recent = recentIds.map((id) => scoped.find((m) => m.id === id)).filter((m): m is PickerModel => Boolean(m));
+  const browsing = !q.trim() && !brand; // nothing typed and no brand: don't dump the whole list
+  const LIMIT = 12;
+  const shownResults = showAll ? results : results.slice(0, LIMIT);
 
   function startAdd() {
     const typed = q.trim();
@@ -184,17 +198,39 @@ export const ModelPicker = forwardRef<HTMLInputElement, Props>(function ModelPic
           {searchBox}
           <div className="flex gap-2 overflow-x-auto pb-1">
             <Button type="button" size="sm" variant={brand === "" ? "default" : "outline"} onClick={() => setBrand("")}>All</Button>
-            {brands.map((b) => <Button key={b} type="button" size="sm" variant={brand === b ? "default" : "outline"} className="shrink-0" onClick={() => setBrand(brand === b ? "" : b)}>{b}</Button>)}
+            {brands.map((b) => <Button key={b} type="button" size="sm" variant={brand === b ? "default" : "outline"} className="shrink-0" onClick={() => { setBrand(brand === b ? "" : b); setShowAll(false); }}>{b}</Button>)}
           </div>
-          {adding ? addForm : (
-            <div className="grid max-h-80 grid-cols-2 gap-2 overflow-y-auto sm:grid-cols-3">
-              {results.map((m) => (
-                <Button key={m.id} type="button" variant="outline" className={`h-auto min-h-14 flex-col items-start justify-center gap-0 whitespace-normal p-2 text-left ${m.id === value ? "border-primary bg-primary/10" : ""}`} onClick={() => pick(m)}>
-                  <span className="text-sm font-semibold leading-tight">{m.model}</span>
-                  <span className="text-xs text-muted-foreground">{m.brand}</span>
-                </Button>
-              ))}
-              <div className="col-span-2 sm:col-span-3">{addButton}</div>
+          {adding ? addForm : browsing ? (
+            <div className="space-y-2">
+              {recent.length > 0 ? (
+                <>
+                  <p className="text-xs font-medium text-muted-foreground">Recently used</p>
+                  <div className="flex flex-wrap gap-2">
+                    {recent.map((m) => (
+                      <Button key={m.id} type="button" size="sm" variant={m.id === value ? "default" : "outline"} className="h-10" onClick={() => pick(m)}>
+                        {m.model} <span className="text-xs opacity-70">{m.brand}</span>
+                      </Button>
+                    ))}
+                  </div>
+                </>
+              ) : (
+                <p className="text-sm text-muted-foreground">Scan the IMEI (the model fills in by itself), type a few letters, or tap a brand.</p>
+              )}
+              {addButton}
+            </div>
+          ) : (
+            <div className="space-y-2">
+              <div className="flex flex-wrap gap-2">
+                {shownResults.map((m) => (
+                  <Button key={m.id} type="button" size="sm" variant={m.id === value ? "default" : "outline"} className="h-10" onClick={() => pick(m)}>
+                    {m.model}{!brand && <span className="text-xs opacity-70">{m.brand}</span>}
+                  </Button>
+                ))}
+              </div>
+              {!showAll && results.length > LIMIT && (
+                <Button type="button" variant="ghost" size="sm" onClick={() => setShowAll(true)}>Show all {brand || "matching"} models ({results.length})</Button>
+              )}
+              {addButton}
             </div>
           )}
           {selected && <Button type="button" variant="ghost" size="sm" onClick={() => setOpen(false)}>Keep {selected.brand} {selected.model}</Button>}
