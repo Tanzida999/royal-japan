@@ -42,9 +42,10 @@ export function savedCredential() {
 /** Set up fingerprint / Face ID / phone PIN on this phone (a passkey only this site can use). */
 export async function registerFingerprint(user: { id: string; email: string; name: string }) {
   if (!fingerprintSupported()) throw new Error("This phone or browser can't use fingerprint / Face ID. Use Chrome or Safari on your own phone.");
-  const ok = await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable?.();
-  if (ok === false) throw new Error("Turn on a screen lock (fingerprint, Face ID or PIN) on this phone first.");
-  const cred = (await navigator.credentials.create({
+  // Safari only allows this right after the tap, so nothing may be awaited before create().
+  let cred: PublicKeyCredential | null;
+  try {
+    cred = (await navigator.credentials.create({
     publicKey: {
       challenge: challenge(),
       rp: { name: "Royal Japan Attendance", id: location.hostname },
@@ -55,6 +56,14 @@ export async function registerFingerprint(user: { id: string; email: string; nam
       attestation: "none",
     },
   })) as PublicKeyCredential | null;
+  } catch (e) {
+    const ok = await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable?.().catch(() => undefined);
+    if (ok === false) throw new Error("Turn on a screen lock (fingerprint, Face ID or passcode) on this phone first.");
+    const name = e instanceof Error ? e.name : "";
+    if (/iPhone|iPad/.test(navigator.userAgent) && (name === "NotAllowedError" || name === "InvalidStateError"))
+      throw new Error(`Setup did not finish (${name}). On iPhone: Settings → General → AutoFill & Passwords → turn on "Passwords" (Apple) and turn off Chrome / Google there, then try again in Safari.`);
+    throw new Error(`Setup did not finish (${name || "error"}): ${e instanceof Error ? e.message : String(e)}`);
+  }
   if (!cred) throw new Error("Fingerprint setup was cancelled");
   const id = b64url(cred.rawId);
   const label = `${/iPhone|iPad/.test(navigator.userAgent) ? "iPhone" : /Android/.test(navigator.userAgent) ? "Android" : "Device"} · ${new Date().toLocaleDateString("ja-JP")}`;
@@ -94,6 +103,7 @@ export function getPosition(): Promise<GeolocationPosition> {
 
 export function friendlyError(e: unknown) {
   const m = e instanceof Error ? e.message : String(e);
+  if (/^Setup did not finish/.test(m)) return m;
   if (/NotAllowedError|not allowed|cancel/i.test(m) && !/Location/.test(m)) return "Fingerprint check was cancelled or timed out. Try again.";
   if (/attendance_punch|my_attendance|register_attendance_device|schema cache/.test(m)) return "Ask the owner to run the latest database update (attendance).";
   return m;
