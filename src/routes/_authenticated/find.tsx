@@ -1,5 +1,6 @@
 import { pageMeta } from "@/lib/metadata";
 import { useCurrentShop, settingsQuery } from "@/lib/shop-context";
+import { bookedText, bookingsQuery } from "@/lib/bookings";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useMemo, useState, type ReactNode } from "react";
@@ -24,6 +25,7 @@ function Find() {
   const { shopId } = useCurrentShop();
   const { data: limit = 24 } = useQuery(settingsQuery);
   const { data: dbCategories = [] } = useQuery(categoriesQuery);
+  const { data: bookings = {} } = useQuery(bookingsQuery);
   const [search, setSearch] = useState("");
   const [shop, setShop] = useState("");
   const [category, setCategory] = useState("");
@@ -168,7 +170,7 @@ function Find() {
         phones.length ? (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {phones.map((p) => {
-              const requested = open.includes(p.id);
+              const requested = open.includes(p.id); const booked = bookings[p.id];
               return (
                 <div key={p.id} role="button" tabIndex={0} aria-label={`Details of ${modelName(p)} ${p.product_code}`}
                   onClick={() => setDetail(p)} onKeyDown={(e) => { if (e.key === "Enter") setDetail(p); }}
@@ -184,12 +186,13 @@ function Find() {
                     <span className="rounded-full bg-muted px-2 py-0.5">{p.condition}</span>
                     {batteryText(p.battery_health, p.specs) ? <span className="flex items-center gap-1 rounded-full bg-muted px-2 py-0.5"><Battery className="size-3" />{batteryText(p.battery_health, p.specs)}</span> : null}
                     <span className="rounded-full bg-muted px-2 py-0.5 font-mono">{p.product_code}</span>
+                    {booked && <span className="rounded-full bg-amber-100 px-2 py-0.5 font-semibold text-amber-900">{bookedText(booked)}</span>}
                   </div>
                   <span className="text-xs font-semibold text-primary">Tap for details & photos →</span>
                   <div className="mt-auto flex items-center justify-between gap-2 pt-1">
                     <span className="text-xl font-bold text-primary">{yen(p.selling_price)}</span>
-                    <Button className="h-11" variant={requested ? "outline" : "default"} disabled={requested || !shopId || busy === p.id} onClick={(e) => { e.stopPropagation(); void request(p); }}>
-                      {requested ? "Requested" : busy === p.id ? "Requesting…" : "Request to my shop"}
+                    <Button className="h-11" variant={requested ? "outline" : "default"} disabled={requested || Boolean(booked) || !shopId || busy === p.id} onClick={(e) => { e.stopPropagation(); void request(p); }}>
+                      {booked ? "Booked" : requested ? "Requested" : busy === p.id ? "Requesting…" : "Request to my shop"}
                     </Button>
                   </div>
                 </div>
@@ -201,7 +204,7 @@ function Find() {
       <Dialog open={!!detail} onOpenChange={(o) => { if (!o) setDetail(null); }}>
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
           {detail && (() => {
-            const d = detail; const requested = open.includes(d.id);
+            const d = detail; const requested = open.includes(d.id); const booked = bookings[d.id];
             const specs = specsText(d.specs);
             const rows: [string, ReactNode][] = [
               ["Shop", d.shops?.name],
@@ -223,8 +226,9 @@ function Find() {
                 </dl>
                 <div className="flex flex-wrap justify-end gap-2">
                   <Button variant="outline" className="h-11" onClick={() => setDetail(null)}>Close</Button>
-                  <Button className="h-11" disabled={requested || !shopId || busy === d.id} onClick={() => void request(d)}>
-                    {requested ? "Requested" : !shopId ? "Select your shop to request" : busy === d.id ? "Requesting…" : "Request to my shop"}
+                  {booked && <span className="mr-auto self-center rounded-full bg-amber-100 px-2 py-1 text-sm font-semibold text-amber-900">{bookedText(booked)}</span>}
+                  <Button className="h-11" disabled={requested || Boolean(booked) || !shopId || busy === d.id} onClick={() => void request(d)}>
+                    {booked ? "Booked" : requested ? "Requested" : !shopId ? "Select your shop to request" : busy === d.id ? "Requesting…" : "Request to my shop"}
                   </Button>
                 </div>
               </div>

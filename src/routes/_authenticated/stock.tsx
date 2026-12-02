@@ -3,6 +3,7 @@ import { pageMeta } from "@/lib/metadata";
 import { useCurrentShop, settingsQuery } from "@/lib/shop-context";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { PhoneLookup } from "@/components/PhoneLookup";
+import { bookedText, bookingsQuery } from "@/lib/bookings";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { db } from "@/lib/catalog";
@@ -39,6 +40,7 @@ function Stock() {
     },
   });
 
+  const { data: bookings = {} } = useQuery(bookingsQuery);
   // who added each phone (names only, every shop can see them)
   const { data: names = {} } = useQuery({
     queryKey: ["staff-names"],
@@ -166,7 +168,7 @@ function Stock() {
             <tbody>
               {transit.map((r) => (
                 <tr key={r.id} className="border-t">
-                  <td className="p-2 font-mono"><Link to="/product/$id" params={{ id: r.id }} className="text-primary underline-offset-2 hover:underline">{r.product_code}</Link>{r.tracking_number && <span className="ml-1 rounded bg-accent px-1.5 py-0.5 font-sans text-xs font-semibold">Shipping</span>}<div className="text-xs text-muted-foreground">{r.imei}</div></td>
+                  <td className="p-2 font-mono"><Link to="/product/$id" params={{ id: r.id }} className="text-primary underline-offset-2 hover:underline">{r.product_code}</Link>{r.tracking_number && <span className="ml-1 rounded bg-accent px-1.5 py-0.5 font-sans text-xs font-semibold">Shipping</span>}{bookings[r.id] && <span className="ml-1 rounded bg-amber-100 px-1.5 py-0.5 font-sans text-xs font-semibold text-amber-900" title={bookedText(bookings[r.id]!)}>Booked · {bookings[r.id]!.customer}</span>}<div className="text-xs text-muted-foreground">{r.imei}</div></td>
                   <td className="p-2">{r.models?.brand} {r.models?.model}</td>
                   <td className="p-2">{r.storage}</td>
                   <td className="p-2">{r.color}</td>

@@ -93,9 +93,12 @@ begin
     select l.created_at, l.action,
       case l.action when 'label_printed' then 'Label printed' when 'product_deleted' then 'Phone deleted'
         when 'double_entry_removed' then 'Removed as double entry' when 'double_entry_checked' then 'Checked: not a double entry'
-        when 'receipt_reprinted' then 'Receipt printed' else initcap(replace(l.action,'_',' ')) end,
-      nullif(coalesce(l.new_values->>'reason', ''), ''), l.user_name, l.shop_id
-    from a l where l.action in ('label_printed','product_deleted','double_entry_removed','double_entry_checked')
+        when 'receipt_reprinted' then 'Receipt printed' when 'product_booked' then 'Booked for a customer'
+        when 'product_unbooked' then 'Booking ended' else initcap(replace(l.action,'_',' ')) end,
+      nullif(concat_ws(' · ', nullif(l.new_values->>'customer',''),
+        case when l.action = 'product_booked' then 'until ' || to_char((l.new_values->>'until')::timestamptz at time zone 'Asia/Tokyo', 'MM/DD HH24:MI') end,
+        nullif(l.new_values->>'note',''), nullif(l.new_values->>'reason','')), ''), l.user_name, l.shop_id
+    from a l where l.action in ('label_printed','product_deleted','double_entry_removed','double_entry_checked','product_booked','product_unbooked')
   )
   select ev.created_at, ev.k, ev.t, ev.d, coalesce(ev.w, 'System'), (select name from shops s where s.id = ev.shop_id)
   from ev

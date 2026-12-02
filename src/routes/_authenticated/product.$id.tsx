@@ -9,6 +9,7 @@ import { uploadProductPhotos } from "@/lib/product-photos";
 import { ProductHistory } from "@/components/ProductHistory";
 import { ProductPhotos } from "@/components/ProductPhotos";
 import { PhoneTimeline } from "@/components/PhoneTimeline";
+import { BookingBox } from "@/components/BookingBox";
 import { PhotoPicker, type PickedPhoto } from "@/components/PhotoPicker";
 import { TrackButton, TrackingEditor } from "@/components/TrackingEditor";
 import { Button } from "@/components/ui/button";
@@ -103,6 +104,7 @@ function ProductDetail() {
             setMsg({ ok: true, text: extra.show_on_website ? "Hidden from kaitorinihon.jp." : "Shown on kaitorinihon.jp again." });
           }}>{extra.show_on_website ? "✓ On kaitorinihon.jp (automatic) — hide" : "Hidden from website — show again"}</Button>
         )}
+        {(p.status === "in_stock" || privileged) && <BookingBox productId={p.id} canBook={p.status === "in_stock" && (privileged || (me?.shop_id != null && me.shop_id === p.current_shop_id))} />}
         {editing && <EditProduct product={p} onClose={() => setEditing(false)} onSaved={() => setMsg({ ok: true, text: "Details updated. Reprint the label if needed." })} />}
       </div>
       <div className="space-y-3 rounded-xl border bg-card p-4 sm:p-6">
