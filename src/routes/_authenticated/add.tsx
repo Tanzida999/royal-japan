@@ -92,6 +92,11 @@ function AddProduct() {
   const [staffCode, setStaffCode] = useState("");
   useEffect(() => { if (me?.staff_code) setStaffCode((c) => c || me.staff_code || ""); }, [me?.staff_code]);
   const [rows, setRows] = useState<BulkRow[]>([emptyRow()]);
+  // latest rows for the camera/photo callbacks (they can run before the next render)
+  const rowsRef = useRef(rows);
+  rowsRef.current = rows;
+  /** row index that already has this IMEI (as IMEI 1 or IMEI 2), or -1 */
+  const rowWithImei = (v: string, except = -1) => rowsRef.current.findIndex((r, k) => k !== except && Boolean(v) && (r.imei === v || r.imei2 === v));
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState<LabelData[] | null>(null);
@@ -297,15 +302,20 @@ function AddProduct() {
   const imeiError = !imei ? "" : kind !== "phone" && SERIAL_RE.test(imei) && !/^\d+$/.test(imei)
     ? (existing.has(imei) ? "This serial number already exists" : "")
     : imeiProblem(imei, existing);
-  const rowStatus = validateBulkRows(rows, existing, (mid) => modelKind(mid) !== "phone", true).map((st, i) => {
-    if (st !== "OK") return st;
+  const rowStatus = validateBulkRows(rows, existing, (mid) => modelKind(mid) !== "phone").map((st, i) => {
     const r = rows[i]; const v = r?.imei2 ?? "";
+    // the same phone read twice: this row's IMEI 1 is another row's IMEI 2
+    const twin = r?.imei ? rows.findIndex((o, k) => k !== i && o.imei2 === r.imei) : -1;
+    if (twin >= 0) return `Same phone as row ${twin + 1} (this IMEI is its IMEI 2) — remove this row`;
+    if (st !== "OK") return st;
     if (r && modelKind(r.model_id) === "phone") {
       if (!r.battery) return "Pick battery health (from the phone)";
       if (!v && !r.oneImei) return "Add IMEI 2 from *#06# (or tick 1 IMEI)";
     }
     if (v && !/^\d{15}$/.test(v)) return "IMEI 2 must be 15 digits";
-    if (v && (v === r.imei || existing.has(v) || rows.some((o, k) => k !== i && (o.imei === v || o.imei2 === v)))) return "IMEI 2 already used — same phone twice?";
+    if (v && v === r.imei) return "IMEI 2 is the same as IMEI 1 — scan the other barcode";
+    if (v && existing.has(v)) return "IMEI 2 is already in the system — this phone was already added";
+    if (v) { const k = rows.findIndex((o, j) => j !== i && (o.imei === v || o.imei2 === v)); if (k >= 0) return rows[k]!.imei === v ? `IMEI 2 is row ${k + 1}'s IMEI 1 — same phone read twice, remove row ${k + 1}` : `IMEI 2 is also in row ${k + 1} — check both phones with *#06#`; }
     return photoProblem(r?.condition ?? "New", rowPhotos[i]?.length ?? 0) || "OK";
   });
   const photoError = photoProblem(condition, photos.length);
@@ -809,7 +819,6 @@ function AddProduct() {
                   <th className="p-2">Battery</th>
                   <th className="p-2">RAM</th>
                   <th className="p-2">Purchase ¥</th>
-                  <th className="p-2">On invoice ¥</th>
                   <th className="p-2">Selling ¥</th>
                   <th className="p-2">Photos</th>
                   <th className="p-2">Status</th>
@@ -861,7 +870,6 @@ function AddProduct() {
                     <td className="p-1"><select className="field min-w-28" aria-label="Battery health" value={r.battery ?? ""} onChange={(e) => setRow(i, { battery: e.target.value })}><option value="">Select…</option>{BATTERY_STATUSES.map((b) => <option key={b} value={b}>{b}</option>)}{BATTERY_OPTIONS.map((n) => <option key={n} value={n}>{n}%</option>)}</select></td>
                     <td className="p-1">{isAndroidModel(r.model_id) ? <select className="field min-w-20" aria-label={`RAM row ${i + 1}`} value={r.ram ?? ""} onChange={(e) => setRow(i, { ram: e.target.value })}><option value="">—</option>{PHONE_RAM.map((o) => <option key={o} value={o}>{o}</option>)}</select> : <span className="block p-2 text-xs text-muted-foreground">—</span>}</td>
                     <td className="p-1"><Input className="min-w-24" inputMode="numeric" value={r.purchase_price} onChange={(e) => setRow(i, { purchase_price: e.target.value.replace(/\D/g, "") })} /></td>
-                    <td className="p-1"><Input className={`min-w-24 ${r.invoice_price && r.invoice_price !== r.purchase_price ? "border-destructive" : ""}`} inputMode="numeric" aria-label={`Price on invoice row ${i + 1}`} placeholder="as on invoice" value={r.invoice_price ?? ""} onChange={(e) => setRow(i, { invoice_price: e.target.value.replace(/\D/g, "") })} /></td>
                     <td className="p-1"><Input className="min-w-24" inputMode="numeric" value={r.selling_price} onChange={(e) => setRow(i, { selling_price: e.target.value.replace(/\D/g, "") })} /></td>
                     <td className="p-1"><div className="min-w-32"><PhotoPicker compact photos={rowPhotos[i] ?? []} onChange={(ps) => setRowPhotos((all) => { const next = [...all]; next[i] = ps; return next; })} /></div></td>
                     <td className={`p-2 font-semibold whitespace-nowrap ${rowStatus[i] === "OK" ? "text-primary" : "text-destructive"}`}>
@@ -878,8 +886,10 @@ function AddProduct() {
             onError={(m) => setError(m)}
             onRead={async (found) => {
               if (!found.length) return;
-              const [a, b] = found;
-              if (rows.some((r) => r.imei === a) || existing.has(a!)) { setError(`IMEI ${a} is already in this list or in the system — skipped.`); return; }
+              const [a, b0] = found;
+              if (rowWithImei(a!) >= 0 || existing.has(a!)) { setError(`IMEI ${a} is already in this list or in the system — skipped.`); return; }
+              const b = b0 && (rowWithImei(b0) >= 0 || existing.has(b0)) ? undefined : b0;
+              if (b0 && !b) setError(`IMEI 2 ${b0} read from the photo is already used — left empty for IMEI ${a}. Type it from *#06#.`);
               setRows((rs) => {
                 const idx = rs.findIndex((r) => !r.imei);
                 const prev = [...rs].reverse().find((r) => r.imei);
@@ -904,13 +914,19 @@ function AddProduct() {
               const v = extractImei(t).imei;
               const both = (t.match(/\d+/g) ?? []).find((r) => r.length === 30 && isValidImei(r.slice(0, 15)) && isValidImei(r.slice(15)));
               if (st.step === 2 && st.row >= 0 && v && !isJanCode(t)) {
-                if (v === rows[st.row]?.imei) return `Row ${st.row + 1}: that is IMEI 1 again. Scan the other barcode: IMEI 2.`;
+                if (v === rowsRef.current[st.row]?.imei) return `Row ${st.row + 1}: that is IMEI 1 again. Scan the other barcode: IMEI 2.`;
+                const k = rowWithImei(v, st.row);
+                if (k >= 0) return `Already scanned in row ${k + 1}. Row ${st.row + 1}: scan this phone's IMEI 2.`;
                 setRow(st.row, { imei2: v, oneImei: false });
                 setCamStep({ row: -1, step: 1 });
                 return `✓ Row ${st.row + 1}: IMEI 2 scanned (${v}). Next phone: scan IMEI 1.`;
               }
-              let i = rows.findIndex((r) => !r.imei);
-              if (i < 0) { i = rows.length; setRows((rs) => [...rs, emptyRow()]); }
+              // the camera keeps seeing the last phone's barcodes: never start a new row with an IMEI already in the list
+              const first = both ? both.slice(0, 15) : v;
+              if (first && rowWithImei(first) >= 0) return `Already scanned (row ${rowWithImei(first) + 1}). Hold the next phone's IMEI 1 barcode in the frame.`;
+              if (both && rowWithImei(both.slice(15)) >= 0) return `Already scanned (row ${rowWithImei(both.slice(15)) + 1}). Hold the next phone's barcode in the frame.`;
+              let i = rowsRef.current.findIndex((r) => !r.imei);
+              if (i < 0) { i = rowsRef.current.length; setRows((rs) => [...rs, emptyRow()]); }
               const row = i;
               setTimeout(() => void acceptRowImei(row, both ? both.slice(0, 15) : c), 0);
               if (isJanCode(t)) return `✓ Row ${row + 1}: box barcode read. Now scan IMEI 1.`;
