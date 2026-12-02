@@ -52,7 +52,18 @@ function Report() {
     },
   });
 
-  const staff = useMemo(() => {
+  // full time / part time per staff member
+  const { data: types = {} } = useQuery({
+    queryKey: ["staff-types"],
+    queryFn: async () => {
+      const { data } = await db.rpc("staff_names");
+      return Object.fromEntries(((data ?? []) as { id: string; employment_type?: string }[]).map((x) => [x.id, x.employment_type ?? "full_time"])) as Record<string, string>;
+    },
+  });
+  const [fType, setFType] = useState("");
+  const typeLabel = (id: string) => (types[id] === "part_time" ? "Part time" : "Full time");
+
+  const allStaff = useMemo(() => {
     const m = new Map<string, { id: string; name: string; code: string; days: Day[]; now: string | null } & Totals>();
     for (const r of rows) {
       const s = m.get(r.staff_id) ?? { id: r.staff_id, name: r.name, code: r.staff_code, days: [], now: null, worked: 0, brk: 0, net: 0, over: 0, outside: 0, extra: 0, untracked: 0, open: 0 };
@@ -62,11 +73,12 @@ function Report() {
     }
     return [...m.values()];
   }, [rows]);
+  const staff = allStaff.filter((s) => !fType || (types[s.id] ?? "full_time") === fType);
 
   function csv() {
-    const head = ["Staff", "Code", "Date", "Day", "Clock in", "Clock out", "Clocked (h:mm)", "Break allowed", "Work hours", "Overtime (over 8 h)", "Outside shop", "Extra outside (over break)", "Not tracked", "Missing clock-out", "Clock in/out outside shop", "Fixed by manager"];
-    const lines = rows.map((r) => [r.name, r.staff_code, r.day, weekday(r.day), jstTime(r.first_in), jstTime(r.last_out), hm(r.worked_min), hm(r.break_min), hm(net(r)), hm(over(r)), hm(r.outside_min), hm(r.extra_outside_min), hm(r.untracked_min), missingOut(r) ? "YES" : workingNow(r) ? "Working now" : "", r.outside_fence ? "YES" : "", r.manual ? "YES" : ""]);
-    const total = staff.map((s) => [s.name, s.code, "TOTAL", `${s.days.length} days`, "", "", hm(s.worked), hm(s.brk), hm(s.net), hm(s.over), hm(s.outside), hm(s.extra), hm(s.untracked), s.open || "", "", ""]);
+    const head = ["Staff", "Code", "Type", "Date", "Day", "Clock in", "Clock out", "Clocked (h:mm)", "Break allowed", "Work hours", "Overtime (over 8 h)", "Outside shop", "Extra outside (over break)", "Not tracked", "Missing clock-out", "Clock in/out outside shop", "Fixed by manager"];
+    const lines = rows.filter((r) => !fType || (types[r.staff_id] ?? "full_time") === fType).map((r) => [r.name, r.staff_code, typeLabel(r.staff_id), r.day, weekday(r.day), jstTime(r.first_in), jstTime(r.last_out), hm(r.worked_min), hm(r.break_min), hm(net(r)), hm(over(r)), hm(r.outside_min), hm(r.extra_outside_min), hm(r.untracked_min), missingOut(r) ? "YES" : workingNow(r) ? "Working now" : "", r.outside_fence ? "YES" : "", r.manual ? "YES" : ""]);
+    const total = staff.map((s) => [s.name, s.code, typeLabel(s.id), "TOTAL", `${s.days.length} days`, "", "", hm(s.worked), hm(s.brk), hm(s.net), hm(s.over), hm(s.outside), hm(s.extra), hm(s.untracked), s.open || "", "", ""]);
     const text = [head, ...lines, [], ...total].map((l) => l.map((v) => `"${String(v ?? "").replace(/"/g, '""')}"`).join(",")).join("\r\n");
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob(["﻿" + text], { type: "text/csv;charset=utf-8" }));
@@ -83,12 +95,13 @@ function Report() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-end gap-3">
         <h1 className="mr-auto text-2xl font-bold">Attendance report</h1>
+        <label className="text-sm">Staff <select className="field w-36" value={fType} onChange={(e) => setFType(e.target.value)}><option value="">All</option><option value="full_time">Full time</option><option value="part_time">Part time</option></select></label>
         <label className="text-sm">Month <Input type="month" className="w-44" value={month} onChange={(e) => setMonth(e.target.value || thisMonth())} /></label>
         <Button variant="outline" disabled={!rows.length} onClick={csv}><Download /> Download CSV</Button>
       </div>
       {message && <p role="status" className="text-sm text-primary">{message}</p>}
       {error && <p role="alert" className="text-destructive">{(error as Error).message}</p>}
-      {isLoading ? <p className="text-muted-foreground">Loading…</p> : staff.length === 0 ? <p className="text-muted-foreground">No attendance this month.</p> : (
+      {isLoading ? <p className="text-muted-foreground">Loading…</p> : staff.length === 0 ? <p className="text-muted-foreground">{allStaff.length ? "No attendance for this group this month." : "No attendance this month."}</p> : (
         <div className="overflow-x-auto rounded-lg border">
           <table className="w-full text-sm">
             <thead className="bg-muted text-left"><tr><th className="p-2">Staff</th><th className="p-2">Days / time</th><th className="p-2">Work hours</th><th className="p-2">Overtime</th><th className="p-2">Outside shop</th><th className="p-2">Extra outside</th><th className="p-2">Not tracked</th><th className="p-2">Notes</th><th className="p-2" /></tr></thead>
@@ -96,7 +109,7 @@ function Report() {
               {staff.map((s) => (
                 <Fragment key={s.id}>
                   <tr className="cursor-pointer border-t hover:bg-muted/50" onClick={() => setOpen(open === s.id ? "" : s.id)}>
-                    <td className="p-2 font-semibold">{open === s.id ? <ChevronDown className="inline size-4" /> : <ChevronRight className="inline size-4" />} {s.name} <span className="text-xs text-muted-foreground">{s.code}</span></td>
+                    <td className="p-2 font-semibold">{open === s.id ? <ChevronDown className="inline size-4" /> : <ChevronRight className="inline size-4" />} {s.name} <span className="text-xs text-muted-foreground">{s.code}</span> <span className={`ml-1 rounded px-1.5 py-0.5 text-xs ${types[s.id] === "part_time" ? "bg-amber-100 text-amber-900" : "bg-muted text-muted-foreground"}`}>{typeLabel(s.id)}</span></td>
                     <td className="p-2">{s.days.length} days</td>
                     <td className="p-2 font-mono">{hm(s.net)}</td>
                     <td className="p-2 font-mono">{s.over ? hm(s.over) : "—"}</td>

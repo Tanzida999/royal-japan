@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { db } from "@/lib/catalog";
 import { meQuery, shopsQuery } from "@/lib/app";
 import { inviteStaff, resendInvite, sendStaffReset, setStaffDisabled, updateStaff } from "@/lib/staff.functions";
 import { normalizeStaffCode, STAFF_CODE_RE } from "@/lib/accounts";
@@ -22,7 +23,7 @@ export const Route = createFileRoute("/_authenticated/staff")({
 });
 
 type Role = "owner" | "manager" | "staff";
-type StaffRow = { id: string; name: string; email: string | null; staff_code: string; shop_id: string | null; disabled: boolean; role: Role | "—" };
+type StaffRow = { id: string; name: string; email: string | null; staff_code: string; shop_id: string | null; disabled: boolean; role: Role | "—"; employment_type?: string };
 
 function StaffPage() {
   const qc = useQueryClient();
@@ -37,22 +38,24 @@ function StaffPage() {
   const { data: staff = [] } = useQuery({
     queryKey: ["staff"],
     queryFn: async (): Promise<StaffRow[]> => {
-      const [p, r] = await Promise.all([
+      const [p, r, t] = await Promise.all([
         supabase.from("profiles").select("id, name, email, staff_code, shop_id, disabled").order("staff_code"),
         supabase.from("user_roles").select("user_id, role"),
+        db.rpc("staff_names"),
       ]);
+      const types = new Map(((t.data ?? []) as { id: string; employment_type?: string }[]).map((x) => [x.id, x.employment_type ?? "full_time"]));
       if (p.error) throw p.error;
       const roles = new Map<string, string[]>();
       for (const x of r.data ?? []) roles.set(x.user_id, [...(roles.get(x.user_id) ?? []), x.role]);
       return p.data.map((x) => {
         const rs = roles.get(x.id) ?? [];
-        return { ...x, role: rs.includes("owner") ? "owner" : rs.includes("manager") ? "manager" : rs.includes("staff") ? "staff" : "—" };
+        return { ...x, employment_type: types.get(x.id) ?? "full_time", role: rs.includes("owner") ? "owner" : rs.includes("manager") ? "manager" : rs.includes("staff") ? "staff" : "—" };
       });
     },
   });
 
   const fq = find.trim().toLowerCase();
-  const shown = !fq ? staff : staff.filter((s) => [s.name, s.staff_code, s.email, s.role, shopName(s.shop_id)].join(" ").toLowerCase().includes(fq));
+  const shown = !fq ? staff : staff.filter((s) => [s.name, s.staff_code, s.email, s.role, s.employment_type === "part_time" ? "part time" : "full time", shopName(s.shop_id)].join(" ").toLowerCase().includes(fq));
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
@@ -143,10 +146,10 @@ function StaffPage() {
       <div className="overflow-x-auto rounded-xl border bg-card">
         <table className="w-full text-sm">
           <thead className="bg-muted text-left">
-            <tr><th className="p-2">Code</th><th className="p-2">Name</th><th className="p-2">Role</th><th className="p-2">Shop</th><th className="p-2">Status</th><th className="p-2"></th></tr>
+            <tr><th className="p-2">Code</th><th className="p-2">Name</th><th className="p-2">Role</th><th className="p-2">Type</th><th className="p-2">Shop</th><th className="p-2">Status</th><th className="p-2"></th></tr>
           </thead>
           <tbody>
-            {shown.length === 0 && <tr><td className="p-4 text-muted-foreground" colSpan={6}>No staff match "{find}".</td></tr>}
+            {shown.length === 0 && <tr><td className="p-4 text-muted-foreground" colSpan={7}>No staff match "{find}".</td></tr>}
             {shown.map((s) => (
               <tr key={s.id} className={`border-t ${s.disabled ? "opacity-60" : ""}`}>
                 <td className="p-2 font-mono">{s.staff_code}</td>
@@ -158,6 +161,7 @@ function StaffPage() {
                         <option value="staff">staff</option><option value="manager">manager</option><option value="owner">owner</option>
                       </select>
                     </td>
+                    <td className="p-2"><TypeSelect s={s} /></td>
                     <td className="p-2">
                       <select className="field" value={edit.shop_id} onChange={(e) => setEdit({ ...edit, shop_id: e.target.value })}>
                         {shops.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
@@ -165,7 +169,7 @@ function StaffPage() {
                     </td>
                   </>
                 ) : (
-                  <><td className="p-2">{s.role}</td><td className="p-2">{shopName(s.shop_id)}</td></>
+                  <><td className="p-2">{s.role}</td><td className="p-2"><TypeSelect s={s} /></td><td className="p-2">{shopName(s.shop_id)}</td></>
                 )}
                 <td className="p-2">{s.disabled ? <span className="font-semibold text-destructive">Disabled</span> : "Active"}</td>
                 <td className="p-2">
@@ -202,4 +206,28 @@ function StaffPage() {
 
 function F({ label, children }: { label: string; children: React.ReactNode }) {
   return <div className="space-y-1"><Label>{label}</Label>{children}</div>;
+}
+
+/** Full time / part time, saved straight away (owner only). */
+function TypeSelect({ s }: { s: StaffRow }) {
+  const qc = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  return (
+    <div>
+      <select className="field w-32" disabled={busy} value={s.employment_type ?? "full_time"} aria-label={`Full or part time for ${s.name}`}
+        onChange={async (e) => {
+          setBusy(true); setErr("");
+          const { error } = await db.rpc("set_employment_type", { _staff_id: s.id, _type: e.target.value });
+          setBusy(false);
+          if (error) setErr(/set_employment_type/.test(error.message) ? "Database update needed" : error.message);
+          await qc.invalidateQueries({ queryKey: ["staff"] });
+          await qc.invalidateQueries({ queryKey: ["staff-types"] });
+        }}>
+        <option value="full_time">Full time</option>
+        <option value="part_time">Part time</option>
+      </select>
+      {err && <div className="text-xs text-destructive">{err}</div>}
+    </div>
+  );
 }
