@@ -30,6 +30,11 @@ function Attendance() {
   // the fingerprint key was made on another phone/browser (or this browser's data was cleared)
   const otherPhone = devices.length > 0 && !devices.includes(thisPhone);
   const hasDevice = devices.length > 0;
+  // iPhone + Chrome/Edge/Firefox saves the fingerprint key in Google Password Manager and asks for a Google PIN.
+  // Safari uses Face ID / Touch ID directly. Laptops have no GPS, so their location can be hundreds of metres off.
+  const ua = typeof navigator === "undefined" ? "" : navigator.userAgent;
+  const iphoneNotSafari = /iPhone|iPad/.test(ua) && /CriOS|FxiOS|EdgiOS|OPiOS|GSA\//.test(ua);
+  const computer = typeof navigator !== "undefined" && !/Android|iPhone|iPad|Mobile/.test(ua) && !(navigator.maxTouchPoints > 1 && /Macintosh/.test(ua));
   const shopName = (id: string | null) => shops.find((s) => s.id === id)?.name ?? "";
 
   async function setup() {
@@ -79,6 +84,16 @@ function Attendance() {
         <div className="text-right text-sm text-muted-foreground">{me?.name}</div>
       </div>
 
+      {iphoneNotSafari && (
+        <p role="alert" className="rounded-lg border border-amber-400 bg-amber-50 p-3 text-sm text-amber-950">
+          <strong>Please open this page in Safari.</strong> On iPhone, Chrome asks for a Google Password Manager PIN. In Safari it uses Face ID. Copy the address, open Safari, log in, and use Attendance there.
+        </p>
+      )}
+      {computer && (
+        <p className="rounded-lg border border-amber-400 bg-amber-50 p-3 text-sm text-amber-950">
+          <strong>Use your own phone for attendance.</strong> A computer has no GPS, so its location can be hundreds of metres wrong and clock-in may fail.
+        </p>
+      )}
       {!fingerprintSupported() ? (
         <p role="alert" className="rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm">This browser can't use fingerprint / Face ID. Open the app in Chrome (Android) or Safari (iPhone) on your own phone.</p>
       ) : !hasDevice ? (
