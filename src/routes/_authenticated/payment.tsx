@@ -170,26 +170,46 @@ function Payment() {
         <LoggedInStaff me={me} value={staff} onChange={setStaff} />
 
         {/* Sale type */}
-        <div className="grid grid-cols-3 gap-3">
-          <Button variant={channel === 'in_store' ? 'default' : 'outline'} className="h-16 [&_svg]:size-6" onClick={() => { setChannel('in_store'); setCod(false); }}><Store />In-store sale</Button>
-          <Button variant={online && !ems ? 'default' : 'outline'} className="h-16 [&_svg]:size-6" onClick={() => { setChannel('online'); if (ems) { setPlatform(''); setCarrier(''); setTracking(''); } }}><Truck />Online / by post</Button>
-          <Button variant={ems ? 'default' : 'outline'} className="h-16 [&_svg]:size-6" onClick={() => { setChannel('online'); setPlatform(EMS_PLATFORM); setCarrier('EMS'); setCod(false); setFee(0); if (carrier !== 'EMS') setTracking(''); }}><Plane />EMS → Nepal</Button>
+        <div className="grid grid-cols-3 gap-2 sm:gap-3">
+          {([
+            { key: 'in_store', on: channel === 'in_store', icon: Store, label: 'In store', sub: 'Customer is here', go: () => { setChannel('in_store'); setCod(false); } },
+            { key: 'online', on: online && !ems, icon: Truck, label: 'Online / post', sub: 'Japan delivery', go: () => { setChannel('online'); if (ems) { setPlatform(''); setCarrier(''); setTracking(''); } } },
+            { key: 'ems', on: ems, icon: Plane, label: 'EMS → Nepal', sub: 'International', go: () => { setChannel('online'); setPlatform(EMS_PLATFORM); setCarrier('EMS'); setCod(false); setFee(0); if (carrier !== 'EMS') setTracking(''); } },
+          ] as const).map((t) => (
+            <button key={t.key} type="button" aria-pressed={t.on} onClick={t.go}
+              className={`flex min-h-20 flex-col items-center justify-center gap-1 rounded-xl border-2 px-1 py-2 text-center transition-colors ${t.on ? 'border-primary bg-primary text-primary-foreground shadow-sm' : 'border-border bg-background hover:border-primary/50'}`}>
+              <t.icon className="size-6" />
+              <span className="text-sm font-semibold leading-tight">{t.label}</span>
+              <span className={`text-[11px] leading-tight ${t.on ? 'text-primary-foreground/80' : 'text-muted-foreground'}`}>{t.sub}</span>
+            </button>
+          ))}
         </div>
 
         {ems && (
-          <div className="space-y-3 rounded-xl border border-primary/40 p-4">
-            <p className="text-sm font-semibold">✈ EMS parcel to Nepal</p>
-            <label className="block space-y-1 text-sm">EMS number (on the EMS label — can be added later on the Shipments page)
-              <Input aria-label="EMS number" className="font-mono uppercase" placeholder="EA123456789JP" maxLength={13} value={tracking}
-                onChange={(e) => setTracking(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))} />
-            </label>
-            {tracking && !EMS_NUMBER.test(tracking) && <p className="text-xs font-semibold text-amber-700">An EMS number is 2 letters, 9 digits, then JP (e.g. EA123456789JP).</p>}
-            <div className="grid gap-2 sm:grid-cols-2">
-              <Input aria-label="Recipient name" placeholder="Recipient name (required)" value={name} maxLength={100} onChange={(e) => setName(e.target.value)} />
-              <Input aria-label="Recipient phone" placeholder="Phone in Nepal" value={phone} maxLength={50} onChange={(e) => setPhone(e.target.value)} />
-              <Input aria-label="Address" className="sm:col-span-2" placeholder="Address in Nepal" value={address} maxLength={300} onChange={(e) => setAddress(e.target.value)} />
+          <div className="overflow-hidden rounded-xl border-2 border-primary/30">
+            <div className="flex items-center gap-3 bg-primary/10 px-4 py-3">
+              <span className="grid size-10 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground"><Plane className="size-5" /></span>
+              <div>
+                <p className="font-semibold">EMS parcel to Nepal 🇳🇵</p>
+                <p className="text-xs text-muted-foreground">Japan Post international · tracked on the Shipments page</p>
+              </div>
             </div>
-            <p className="text-xs text-muted-foreground">Track it on the Shipments page (Track opens Japan Post EMS tracking).</p>
+            <div className="space-y-4 p-4">
+              <label className="block space-y-1">
+                <span className="flex items-center gap-2 text-sm font-semibold"><span className="grid size-5 place-items-center rounded-full bg-primary text-[11px] text-primary-foreground">1</span>EMS number <span className="font-normal text-muted-foreground">(from the EMS label — can be added later)</span></span>
+                <Input aria-label="EMS number" className={`h-12 font-mono text-lg uppercase tracking-wider ${tracking && !EMS_NUMBER.test(tracking) ? 'border-amber-500' : tracking ? 'border-emerald-600' : ''}`} placeholder="EA123456789JP" maxLength={13} value={tracking}
+                  onChange={(e) => setTracking(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))} />
+                {tracking && !EMS_NUMBER.test(tracking) && <span className="block text-xs font-semibold text-amber-700">2 letters + 9 digits + JP (e.g. EA123456789JP)</span>}
+                {tracking && EMS_NUMBER.test(tracking) && <span className="block text-xs font-semibold text-emerald-700">✓ EMS number looks right</span>}
+              </label>
+              <div className="space-y-2">
+                <span className="flex items-center gap-2 text-sm font-semibold"><span className="grid size-5 place-items-center rounded-full bg-primary text-[11px] text-primary-foreground">2</span>Who receives it in Nepal</span>
+                <Input aria-label="Recipient name" className={`h-12 ${!name.trim() && !customer ? 'border-amber-500' : ''}`} placeholder="Recipient name — required" value={name} maxLength={100} onChange={(e) => setName(e.target.value)} />
+                <Input aria-label="Recipient phone" className="h-12" type="tel" placeholder="Phone in Nepal (e.g. +977 98…)" value={phone} maxLength={50} onChange={(e) => setPhone(e.target.value)} />
+                <Input aria-label="Address" className="h-12" placeholder="Address in Nepal (city, area)" value={address} maxLength={300} onChange={(e) => setAddress(e.target.value)} />
+              </div>
+              <p className="flex items-center gap-2 text-sm"><span className="grid size-5 place-items-center rounded-full bg-primary text-[11px] text-primary-foreground">3</span><span>Choose the payment below and tap <strong>Pay</strong>.</span></p>
+            </div>
           </div>
         )}
         {online && !ems && (
