@@ -80,3 +80,6 @@
 ## Invoice for phones from the office (partial invoice)
 - Add Product has "This invoice also has phones for other shops": then the phones entered may add up to less than the invoice total (never more). `add_purchase_invoice(..., _partial boolean default false)` (migration 20261202100000). Without the tick the total must match exactly.
 - `body { padding-bottom: 96px }` on screen so the Netlify badge never covers the last buttons (Save all).
+
+## Shop code on labels
+- Product labels print `shops.label_code` (S1 Shinjuku 1, S2 Global Mobile & PC, S3 Rj Mobile Ikebukuro, S4 Akiba, S5 Istore Jp), never the shop name — phones get sold in other shops. `shopLabelCode(shops, shop_id)` in lib/app.ts; owner edits it on Shops ("Label code", `set_shop_label_code`). Migration 20261202110000.

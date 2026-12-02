@@ -60,6 +60,7 @@ function Shops() {
   return <div className="space-y-6"><h1 className="text-2xl font-bold">Shops</h1><select aria-label="Shop profile" className="field sm:max-w-sm" value={id} onChange={e => { setId(e.target.value); setShopId(e.target.value); setMessage(""); setError(""); }}>{shops.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
     <form onSubmit={save} className="space-y-4"><ShopLogo path={profile.logo} name={profile.name} /><div className="grid gap-4 sm:grid-cols-2">{([['name','Shop name'],['address','Address'],['postal_code','Postal code'],['phone','Phone'],['email','Email']] as const).map(([key,label]) => <div className="space-y-1" key={key}><Label htmlFor={`shop-${key}`}>{label}</Label><Input id={`shop-${key}`} type={key === 'email' ? 'email' : 'text'} value={profile[key]} required={key === 'name'} onChange={e => setProfile(p => ({ ...p, [key]: e.target.value }))} /></div>)}<div className="space-y-1"><Label htmlFor="shop-logo">Logo (optional)</Label><Input id="shop-logo" type="file" accept="image/png,image/jpeg,image/webp" onChange={e => setFile(e.target.files?.[0] ?? null)} /></div></div><div className="space-y-1"><Label htmlFor="shop-footer">Receipt footer</Label><textarea id="shop-footer" className="w-full rounded-md border bg-background p-3 text-sm" rows={3} value={profile.receipt_footer} onChange={e => setProfile(p => ({ ...p, receipt_footer: e.target.value }))} /></div><Button type="submit" disabled={busy || !id}>Save shop profile</Button></form>
     {id && <ShopLocation shopId={id} />}
+    {id && <ShopLabelCode shopId={id} />}
     {id && <ShopReviewLink shopId={id} />}
     <div className="space-y-3 border-t pt-5"><h2 className="text-lg font-semibold">Transfer time limit</h2><Label htmlFor="transit-hours">Hours</Label><div className="flex gap-2"><Input id="transit-hours" className="w-28" type="number" min={1} max={8760} value={hours} onChange={e => setHours(e.target.value)} /><Button onClick={saveLimit} disabled={busy}>Save time limit</Button></div></div>{error && <p role="alert" className="text-destructive">{error}</p>}{message && <p role="status" className="text-primary">{message}</p>}</div>;
 }
@@ -110,6 +111,35 @@ function ShopLocation({ shopId }: { shopId: string }) {
           {msg && <p role="status" className="text-sm">{msg}</p>}
         </>
       )}
+    </div>
+  );
+}
+
+function ShopLabelCode({ shopId }: { shopId: string }) {
+  const qc = useQueryClient();
+  const { data: shops = [] } = useQuery(shopsQuery);
+  const cur = shops.find((s) => s.id === shopId)?.label_code ?? "";
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState("");
+  useEffect(() => { setCode(cur); setMsg(""); }, [cur, shopId]);
+  async function save() {
+    setBusy(true); setMsg("");
+    const { error } = await db.rpc("set_shop_label_code", { _shop_id: shopId, _code: code });
+    setBusy(false);
+    if (error) return setMsg(error.message);
+    await qc.invalidateQueries({ queryKey: ["shops"] });
+    setMsg("Saved. New labels show this code.");
+  }
+  return (
+    <div className="space-y-3 border-t pt-5">
+      <h2 className="text-lg font-semibold">Label code</h2>
+      <p className="text-sm text-muted-foreground">Product labels print this short code instead of the shop name (a phone can be sold in another shop). 1–6 letters or numbers, e.g. S1.</p>
+      <div className="flex flex-wrap items-end gap-2">
+        <Input className="w-32 font-mono uppercase" maxLength={6} value={code} placeholder="S1" onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9-]/g, ""))} />
+        <Button type="button" disabled={busy || code === cur} onClick={() => void save()}>Save code</Button>
+      </div>
+      {msg && <p role="status" className="text-sm">{msg}</p>}
     </div>
   );
 }

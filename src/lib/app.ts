@@ -1,4 +1,5 @@
 import { queryOptions } from "@tanstack/react-query";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 
 export const yen = (n: number | null | undefined) =>
@@ -45,12 +46,23 @@ export const meQuery = queryOptions({
   staleTime: 60_000,
 });
 
+export type ShopRow = { id: string; name: string; address: string | null; postal_code: string | null; phone: string | null; email: string | null; receipt_footer: string | null; logo: string | null; label_code: string | null };
+
+/** What a product label shows for the shop: its short code (e.g. S1), never the name — the phone may be sold in another shop. */
+export function shopLabelCode(shops: { id: string; label_code?: string | null }[], shopId: string | null | undefined): string {
+  const s = shops.find((x) => x.id === shopId);
+  return s?.label_code ?? "";
+}
+
 export const shopsQuery = queryOptions({
   queryKey: ["shops"],
   queryFn: async () => {
+    const full = await (supabase as unknown as SupabaseClient).from("shops").select("id, name, address, postal_code, phone, email, receipt_footer, logo, label_code").order("name");
+    if (!full.error) return full.data as ShopRow[];
+    // before the label-code database update
     const { data, error } = await supabase.from("shops").select("id, name, address, postal_code, phone, email, receipt_footer, logo").order("name");
     if (error) throw error;
-    return data;
+    return (data ?? []).map((s) => ({ ...s, label_code: null })) as ShopRow[];
   },
   staleTime: 60_000,
 });

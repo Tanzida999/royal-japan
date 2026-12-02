@@ -10,6 +10,7 @@ export type LabelData = {
   color: string;
   condition: string;
   purchase_date: string;
+  /** short shop code (e.g. S1), not the shop name */
   shop: string;
   battery?: number | string | null;
   ram?: string | null;
@@ -28,7 +29,7 @@ export function PrintLabel({ data }: { data: LabelData }) {
       </div>
       <div className="text-base font-bold">{yen(data.selling_price)}</div>
       <div className="font-mono text-xs">{/^[0-9]{15}$/.test(data.imei) ? "IMEI" : "S/N"}: {data.imei}</div>
-      <div className="text-xs">{data.purchase_date} · {data.shop}</div>
+      <div className="text-xs">{data.purchase_date}{data.shop ? ` · ${data.shop}` : ""}</div>
     </div>
   );
 }

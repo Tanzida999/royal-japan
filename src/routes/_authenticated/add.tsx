@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { supabase } from "@/integrations/supabase/client";
-import { jstDate, meQuery, modelsQuery, shopsQuery, PRODUCT_SELECT, yen, type ProductRow } from "@/lib/app";
+import { jstDate, meQuery, modelsQuery, shopsQuery, shopLabelCode, PRODUCT_SELECT, yen, type ProductRow } from "@/lib/app";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -475,7 +475,7 @@ function AddProduct() {
     setTracking("");
     setCarrier("");
     setSaved([
-      { product_code: data.product_code, model: modelName(v.model_id), storage: v.storage, selling_price: v.selling_price, imei: data.imei, color: data.color, condition: data.condition, purchase_date: jstDate(data.created_at), shop: shops.find(s => s.id === data.shop_id)?.name ?? "", battery: isBatteryStatus(battery) ? battery : battery ? Number(battery) : null, ram: isAndroid ? ram : isComputer ? specs.ram : "", cpu: isComputer ? [specs.processor, specs.generation].filter(Boolean).join(" ") : "" },
+      { product_code: data.product_code, model: modelName(v.model_id), storage: v.storage, selling_price: v.selling_price, imei: data.imei, color: data.color, condition: data.condition, purchase_date: jstDate(data.created_at), shop: shopLabelCode(shops, data.shop_id), battery: isBatteryStatus(battery) ? battery : battery ? Number(battery) : null, ram: isAndroid ? ram : isComputer ? specs.ram : "", cpu: isComputer ? [specs.processor, specs.generation].filter(Boolean).join(" ") : "" },
     ]);
     qc.invalidateQueries({ queryKey: ["stock"] });
     qc.invalidateQueries({ queryKey: ["suppliers"] });
@@ -531,7 +531,7 @@ function AddProduct() {
         product_code: p.product_code,
         model: modelName(p.model_id),
         storage: p.storage,
-        selling_price: p.selling_price, imei: p.imei, color: p.color, condition: p.condition, purchase_date: jstDate(p.created_at), shop: shops.find(s => s.id === p.shop_id)?.name ?? "",
+        selling_price: p.selling_price, imei: p.imei, color: p.color, condition: p.condition, purchase_date: jstDate(p.created_at), shop: shopLabelCode(shops, p.shop_id),
         battery: ((b) => isBatteryStatus(b) ? b! : Number(b) || null)(rows.find((r) => r.imei === p.imei)?.battery),
         ram: isAndroidModel(p.model_id) ? rows.find((r) => r.imei === p.imei)?.ram ?? "" : "",
       })),

@@ -8,7 +8,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { db } from "@/lib/catalog";
 import { supabase } from "@/integrations/supabase/client";
-import { jstDate, meQuery, PRODUCT_SELECT, shopsQuery, yen, type ProductRow } from "@/lib/app";
+import { jstDate, meQuery, PRODUCT_SELECT, shopsQuery, shopLabelCode, yen, type ProductRow } from "@/lib/app";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PrintLabel, type LabelData, printLabels } from "@/components/PrintLabel";
@@ -149,7 +149,7 @@ function Stock() {
                         product_code: r.product_code,
                         model: `${r.models?.brand} ${r.models?.model}`,
                         storage: r.storage,
-                        selling_price: r.selling_price, imei: r.imei, color: r.color, condition: r.condition, purchase_date: jstDate(r.created_at), shop: r.shops?.name ?? "", battery: r.battery_health ?? ((r as { specs?: Record<string, unknown> | null }).specs?.battery as string | undefined) ?? null, ram: String((r as { specs?: Record<string, unknown> | null }).specs?.ram ?? ""), cpu: [(r as { specs?: Record<string, unknown> | null }).specs?.processor, (r as { specs?: Record<string, unknown> | null }).specs?.generation].filter(Boolean).join(" "),
+                        selling_price: r.selling_price, imei: r.imei, color: r.color, condition: r.condition, purchase_date: jstDate(r.created_at), shop: shopLabelCode(shops, r.shop_id), battery: r.battery_health ?? ((r as { specs?: Record<string, unknown> | null }).specs?.battery as string | undefined) ?? null, ram: String((r as { specs?: Record<string, unknown> | null }).specs?.ram ?? ""), cpu: [(r as { specs?: Record<string, unknown> | null }).specs?.processor, (r as { specs?: Record<string, unknown> | null }).specs?.generation].filter(Boolean).join(" "),
                       })
                     }
                   >
