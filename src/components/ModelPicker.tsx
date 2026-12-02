@@ -86,7 +86,10 @@ export const ModelPicker = forwardRef<HTMLInputElement, Props>(function ModelPic
   const brands = useMemo(() => {
     const count = new Map<string, number>();
     for (const m of scoped) count.set(m.brand, (count.get(m.brand) ?? 0) + 1);
-    return [...count.entries()].sort((a, b) => b[1] - a[1]).map(([b]) => b);
+    // the brands the shops sell most come first, then the rest by number of models
+    const TOP = ["Apple", "Samsung", "Google", "Sony", "Sharp", "OPPO", "Xiaomi", "Motorola", "Nothing"];
+    const rank = (b: string) => { const i = TOP.indexOf(b); return i < 0 ? TOP.length : i; };
+    return [...count.entries()].sort((a, b) => rank(a[0]) - rank(b[0]) || b[1] - a[1]).map(([b]) => b);
   }, [scoped]);
   const results = useMemo(() => searchModels(scoped, q, brand, compact ? 12 : 300), [scoped, q, brand, compact]);
   const selected = models.find((m) => m.id === value) ?? null;
