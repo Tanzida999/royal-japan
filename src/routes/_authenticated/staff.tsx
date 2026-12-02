@@ -54,8 +54,6 @@ function StaffPage() {
     },
   });
 
-  const fq = find.trim().toLowerCase();
-  const shown = !fq ? staff : staff.filter((s) => [s.name, s.staff_code, s.email, s.role, s.employment_type === "part_time" ? "part time" : "full time", shopName(s.shop_id)].join(" ").toLowerCase().includes(fq));
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
@@ -66,6 +64,8 @@ function StaffPage() {
   const [busy, setBusy] = useState(false);
   const [card, setCard] = useState<StaffRow | null>(null);
   const [find, setFind] = useState("");
+  const fq = find.trim().toLowerCase();
+  const shown = !fq ? staff : staff.filter((s) => [s.name, s.staff_code, s.email, s.role, s.employment_type === "part_time" ? "part time" : "full time", shopName(s.shop_id)].join(" ").toLowerCase().includes(fq));
   const [edit, setEdit] = useState<{ id: string; shop_id: string; role: Role } | null>(null);
   const nextCode = `STF-${String(staff.length + 1).padStart(3, "0")}`;
 
