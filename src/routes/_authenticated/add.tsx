@@ -343,7 +343,7 @@ function AddProduct() {
   }
 
   function invoiceOk() {
-    if (!invoiceFile) return "";
+    if (!invoiceFile) return "Add the supplier invoice (photo or PDF) — it is required";
     if (invoiceFile.size > 10 * 1024 * 1024) return "Invoice file is too big (max 10 MB)";
     if (!/^(application\/pdf|image\/)/.test(invoiceFile.type)) return "Invoice must be a PDF or a photo";
     const t = invoiceT.toUpperCase().replace(/[\s-]/g, "");
@@ -365,7 +365,7 @@ function AddProduct() {
         _total: invoiceTotal === "" ? null : Number(invoiceTotal), _t_number: invoiceT, _file_path: path, _file_name: invoiceFile.name, _product_ids: productIds,
       });
       if (error) throw error;
-      setInvoiceFile(null); setInvoiceNo(""); setInvoiceDate(""); setInvoiceT(""); setInvoiceTotal("");
+      // keep the invoice selected: the next phone is often from the same invoice (change it if not)
       return [];
     } catch (e) {
       return [`Invoice not saved: ${e instanceof Error ? e.message : "upload failed"}`];
@@ -578,7 +578,7 @@ function AddProduct() {
         <TrackingFields carrier={carrier} number={tracking} onCarrier={setCarrier} onNumber={setTracking} />
       </Field>
       <div className="space-y-2 rounded-md border p-3 sm:col-span-2">
-        <Label htmlFor="invoice-file">Supplier invoice (optional — PDF or photo)</Label>
+        <Label htmlFor="invoice-file">Supplier invoice — required (photo or PDF)</Label>
         <Input id="invoice-file" type="file" accept="application/pdf,image/*" onChange={(e) => setInvoiceFile(e.target.files?.[0] ?? null)} />
         {invoiceFile && (
           <div className="grid gap-2 sm:grid-cols-4">
@@ -589,6 +589,7 @@ function AddProduct() {
           </div>
         )}
         {bulk && invoiceFile && <p className="text-xs text-muted-foreground">This invoice will be linked to every product in this batch.</p>}
+        {!bulk && invoiceFile && <p className="text-xs text-muted-foreground">{invoiceFile.name} stays selected for the next phone. Choose a different file if the next phone has another invoice.</p>}
       </div>
     </>
   );
