@@ -12,6 +12,9 @@ describe("bulk rows", () => {
   it("flags duplicate in list", () => expect(validateBulkRows([row(), row()], new Set())).toEqual(["Duplicate (in this list)", "Duplicate (in this list)"]));
   it("flags missing price", () => expect(validateBulkRows([row({ selling_price: "" })], new Set())[0]).toBe("Missing selling price"));
   it("ok row", () => expect(validateBulkRows([row()], new Set())[0]).toBe("OK"));
+  it("needs the invoice price when asked", () => expect(validateBulkRows([row()], new Set(), undefined, true)[0]).toBe("Missing invoice price"));
+  it("flags purchase price not matching the invoice", () => expect(validateBulkRows([row({ purchase_price: "50000", invoice_price: "48000" })], new Set(), undefined, true)[0]).toBe("Purchase price does not match the invoice"));
+  it("ok when invoice price matches", () => expect(validateBulkRows([row({ purchase_price: "50000", invoice_price: "50000" })], new Set(), undefined, true)[0]).toBe("OK"));
 });
 
 describe("supplier paid", () => {

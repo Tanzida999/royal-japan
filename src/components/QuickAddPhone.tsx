@@ -75,7 +75,7 @@ export function QuickAddPhone({ imei: firstImei, shopId, onAdded, onCancel }: { 
     if (invoice.size > 10 * 1024 * 1024) return setError("Invoice file is too big (max 10 MB)");
     if (!/^(application\/pdf|image\/)/.test(invoice.type)) return setError("Invoice must be a photo or a PDF");
     if (!(Number(invoiceTotal) > 0)) return setError("Enter the invoice total (the amount on the supplier invoice)");
-    if (Number(invoiceTotal) !== Number(cost)) return setError(`Invoice total ¥${Number(invoiceTotal).toLocaleString("ja-JP")} does not match the purchase price ¥${Number(cost).toLocaleString("ja-JP")}`);
+    if (Number(invoiceTotal) !== Number(cost)) return setError(`Purchase price does not match the invoice: invoice ¥${Number(invoiceTotal).toLocaleString("ja-JP")}, entered ¥${Number(cost).toLocaleString("ja-JP")}`);
     setBusy(true);
     const { data, error: e } = await supabase.rpc("add_product_with_supplier", {
       _shop_id: shopId, _model_id: modelId, _imei: imei, _color: color, _storage: storage, _condition: condition,
@@ -133,7 +133,7 @@ export function QuickAddPhone({ imei: firstImei, shopId, onAdded, onCancel }: { 
       <div className="space-y-1 text-sm"><span>Bought from (supplier)</span><SupplierSelect value={supplier} onChange={setSupplier} /></div>
       <div className="grid gap-2 sm:grid-cols-2">
         <label className="block space-y-1 text-sm">Supplier invoice — required (photo or PDF)<Input type="file" accept="application/pdf,image/*" onChange={(e) => setInvoice(e.target.files?.[0] ?? null)} /></label>
-        <label className="block space-y-1 text-sm">Invoice total ¥ — must match purchase price<Input inputMode="numeric" value={invoiceTotal} className={invoiceTotal && invoiceTotal !== cost ? "border-destructive" : ""} onChange={(e) => setInvoiceTotal(e.target.value.replace(/\D/g, ""))} /></label>
+        <label className="block space-y-1 text-sm">Price on invoice ¥ — must match purchase price<Input inputMode="numeric" value={invoiceTotal} className={invoiceTotal && invoiceTotal !== cost ? "border-destructive" : ""} onChange={(e) => setInvoiceTotal(e.target.value.replace(/\D/g, ""))} /></label>
       </div>
       {error && <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/5 p-2 text-sm font-semibold text-destructive">{error}</p>}
       <div className="flex gap-2">

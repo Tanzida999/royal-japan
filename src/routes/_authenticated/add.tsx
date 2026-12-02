@@ -297,7 +297,7 @@ function AddProduct() {
   const imeiError = !imei ? "" : kind !== "phone" && SERIAL_RE.test(imei) && !/^\d+$/.test(imei)
     ? (existing.has(imei) ? "This serial number already exists" : "")
     : imeiProblem(imei, existing);
-  const rowStatus = validateBulkRows(rows, existing, (mid) => modelKind(mid) !== "phone").map((st, i) => {
+  const rowStatus = validateBulkRows(rows, existing, (mid) => modelKind(mid) !== "phone", true).map((st, i) => {
     if (st !== "OK") return st;
     const r = rows[i]; const v = r?.imei2 ?? "";
     if (r && modelKind(r.model_id) === "phone") {
@@ -355,7 +355,7 @@ function AddProduct() {
     if (Number(invoiceTotal) !== entered) {
       return bulk
         ? `Invoice total ¥${Number(invoiceTotal).toLocaleString("ja-JP")} does not match the phones' purchase prices (total ¥${entered.toLocaleString("ja-JP")}). Check the prices or the invoice.`
-        : `Invoice total ¥${Number(invoiceTotal).toLocaleString("ja-JP")} does not match the purchase price ¥${entered.toLocaleString("ja-JP")}. If this invoice has several phones, use Bulk mode.`;
+        : `Purchase price does not match the invoice: invoice ¥${Number(invoiceTotal).toLocaleString("ja-JP")}, entered ¥${entered.toLocaleString("ja-JP")}. If this invoice has several phones, use Bulk mode.`;
     }
     return "";
   }
@@ -592,7 +592,7 @@ function AddProduct() {
         <Input ref={invoiceInput} id="invoice-file" type="file" accept="application/pdf,image/*" onChange={(e) => setInvoiceFile(e.target.files?.[0] ?? null)} />
         <div className="grid gap-2 sm:grid-cols-4">
           <label className="space-y-1 text-sm sm:col-span-1">
-            <span className="font-medium">Invoice total ¥ — required</span>
+            <span className="font-medium">{bulk ? "Invoice total ¥ — required" : "Price on invoice ¥ — required"}</span>
             <Input aria-label="Invoice total" placeholder="Amount on the invoice" inputMode="numeric" value={invoiceTotal} onChange={(e) => setInvoiceTotal(e.target.value.replace(/\D/g, ""))}
               className={invoiceTotal && Number(invoiceTotal) !== (bulk ? rows.reduce((a, r) => a + (Number(r.purchase_price) || 0), 0) : Number(purchase) || 0) ? "border-destructive" : ""} />
           </label>
@@ -608,7 +608,7 @@ function AddProduct() {
           const entered = bulk ? rows.reduce((a, r) => a + (Number(r.purchase_price) || 0), 0) : Number(purchase) || 0;
           return Number(invoiceTotal) === entered
             ? <p className="text-xs font-semibold text-emerald-700">✓ Invoice total matches the purchase price{bulk ? "s" : ""} (¥{entered.toLocaleString("ja-JP")})</p>
-            : <p className="text-xs font-semibold text-destructive">Does not match: purchase price{bulk ? "s total" : ""} ¥{entered.toLocaleString("ja-JP")}</p>;
+            : <p className="text-xs font-semibold text-destructive">Purchase price does not match the invoice (entered{bulk ? " total" : ""} ¥{entered.toLocaleString("ja-JP")})</p>;
         })()}
         {bulk && invoiceFile && <p className="text-xs text-muted-foreground">This invoice will be linked to every product in this batch.</p>}
         {!bulk && <p className="text-xs text-muted-foreground">One invoice with several phones? Use Bulk mode — the invoice total must match all the phones together.</p>}
@@ -807,6 +807,7 @@ function AddProduct() {
                   <th className="p-2">Battery</th>
                   <th className="p-2">RAM</th>
                   <th className="p-2">Purchase ¥</th>
+                  <th className="p-2">On invoice ¥</th>
                   <th className="p-2">Selling ¥</th>
                   <th className="p-2">Photos</th>
                   <th className="p-2">Status</th>
@@ -858,6 +859,7 @@ function AddProduct() {
                     <td className="p-1"><select className="field min-w-28" aria-label="Battery health" value={r.battery ?? ""} onChange={(e) => setRow(i, { battery: e.target.value })}><option value="">Select…</option>{BATTERY_STATUSES.map((b) => <option key={b} value={b}>{b}</option>)}{BATTERY_OPTIONS.map((n) => <option key={n} value={n}>{n}%</option>)}</select></td>
                     <td className="p-1">{isAndroidModel(r.model_id) ? <select className="field min-w-20" aria-label={`RAM row ${i + 1}`} value={r.ram ?? ""} onChange={(e) => setRow(i, { ram: e.target.value })}><option value="">—</option>{PHONE_RAM.map((o) => <option key={o} value={o}>{o}</option>)}</select> : <span className="block p-2 text-xs text-muted-foreground">—</span>}</td>
                     <td className="p-1"><Input className="min-w-24" inputMode="numeric" value={r.purchase_price} onChange={(e) => setRow(i, { purchase_price: e.target.value.replace(/\D/g, "") })} /></td>
+                    <td className="p-1"><Input className={`min-w-24 ${r.invoice_price && r.invoice_price !== r.purchase_price ? "border-destructive" : ""}`} inputMode="numeric" aria-label={`Price on invoice row ${i + 1}`} placeholder="as on invoice" value={r.invoice_price ?? ""} onChange={(e) => setRow(i, { invoice_price: e.target.value.replace(/\D/g, "") })} /></td>
                     <td className="p-1"><Input className="min-w-24" inputMode="numeric" value={r.selling_price} onChange={(e) => setRow(i, { selling_price: e.target.value.replace(/\D/g, "") })} /></td>
                     <td className="p-1"><div className="min-w-32"><PhotoPicker compact photos={rowPhotos[i] ?? []} onChange={(ps) => setRowPhotos((all) => { const next = [...all]; next[i] = ps; return next; })} /></div></td>
                     <td className={`p-2 font-semibold whitespace-nowrap ${rowStatus[i] === "OK" ? "text-primary" : "text-destructive"}`}>

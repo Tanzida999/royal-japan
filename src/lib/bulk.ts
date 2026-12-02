@@ -13,11 +13,13 @@ export type BulkRow = {
   storage: string;
   condition: string;
   purchase_price: string;
+  /** the price of this phone printed on the supplier invoice (must equal purchase_price) */
+  invoice_price?: string;
   selling_price: string;
 };
 
 /** Returns "OK" or the first problem for each row. */
-export function validateBulkRows(rows: BulkRow[], existing: Set<string>, serialAllowed: (modelId: string) => boolean = () => false): string[] {
+export function validateBulkRows(rows: BulkRow[], existing: Set<string>, serialAllowed: (modelId: string) => boolean = () => false, requireInvoicePrice = false): string[] {
   const counts = new Map<string, number>();
   for (const r of rows) counts.set(r.imei.trim(), (counts.get(r.imei.trim()) ?? 0) + 1);
   return rows.map((r) => {
@@ -30,6 +32,10 @@ export function validateBulkRows(rows: BulkRow[], existing: Set<string>, serialA
     if (!r.storage.trim()) return "Missing storage";
     if (r.purchase_price === "" || !(Number(r.purchase_price) > 0)) return "Missing purchase price";
     if (r.selling_price === "" || !(Number(r.selling_price) > 0)) return "Missing selling price";
+    if (requireInvoicePrice) {
+      if (!r.invoice_price || !(Number(r.invoice_price) > 0)) return "Missing invoice price";
+      if (Number(r.invoice_price) !== Number(r.purchase_price)) return "Purchase price does not match the invoice";
+    }
     return "OK";
   });
 }
