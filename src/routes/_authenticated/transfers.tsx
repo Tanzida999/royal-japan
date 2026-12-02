@@ -8,6 +8,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { jstDateTime, meQuery, shopsQuery } from "@/lib/app";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { CameraScan } from "@/components/CameraScan";
 import { ProductPhotos } from "@/components/ProductPhotos";
 
 export const Route = createFileRoute("/_authenticated/transfers")({
@@ -28,7 +29,7 @@ type T = {
   received_at: string | null;
   cancel_reason: string | null;
   cancelled_at: string | null;
-  products: { product_code: string; imei: string; storage: string; color: string; models: { brand: string; model: string } | null } | null;
+  products: { product_code: string; imei: string; imei2?: string | null; storage: string; color: string; models: { brand: string; model: string } | null } | null;
 };
 
 const STATUSES = ["requested", "accepted", "rejected", "received", "cancelled", "expired"];
@@ -52,7 +53,7 @@ function Transfers() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("transfers")
-        .select("id, product_id, from_shop_id, to_shop_id, status, requested_by, reject_reason, created_at, accepted_at, received_at, cancel_reason, cancelled_at, products(product_code, imei, storage, color, models(brand, model))")
+        .select("id, product_id, from_shop_id, to_shop_id, status, requested_by, reject_reason, created_at, accepted_at, received_at, cancel_reason, cancelled_at, products(product_code, imei, imei2, storage, color, models(brand, model))")
         .order("created_at", { ascending: false });
       if (error) throw error;
       return data as unknown as T[];
@@ -99,9 +100,25 @@ function Transfers() {
           </Section>
 
           <Section title={`Coming to my shop (${coming.length})`}>
+            {coming.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2 rounded-lg border border-primary/40 bg-primary/5 p-3">
+                <span className="mr-auto text-sm font-medium">Phones arrived? Scan each one (IMEI 1, IMEI 2 or product code).</span>
+                <CameraScan
+                  label="Scan arrived phones"
+                  title="Scan the phone that arrived"
+                  onScan={(raw) => {
+                    const c = normalizeScan(raw);
+                    const t = coming.find((x) => [x.products?.product_code, x.products?.imei, x.products?.imei2].some((v) => v && v.toUpperCase() === c));
+                    if (!t) return `${c} is not one of the phones coming to this shop`;
+                    void run(supabase.rpc("receive_transfer", { _transfer_id: t.id, _code: t.products?.imei || c }), `Received ${t.products?.product_code}`);
+                    return `✓ Received ${t.products?.product_code} — scan the next phone`;
+                  }}
+                />
+              </div>
+            )}
             {coming.map((t) => (
               <Row key={t.id} t={t} phone={phone(t)} shopName={shopName} limit={limit} now={now}>
-                <ReceiveScan onReceive={(c) => run(supabase.rpc("receive_transfer", { _transfer_id: t.id, _code: c }), `Received ${t.products?.product_code}`)} />
+                <ReceiveScan imeis={[t.products?.imei2]} realImei={t.products?.imei ?? ""} onReceive={(c) => run(supabase.rpc("receive_transfer", { _transfer_id: t.id, _code: c }), `Received ${t.products?.product_code}`)} />
               </Row>
             ))}
           </Section>
@@ -191,19 +208,22 @@ function IncomingActions({ onAccept, onReject }: { onAccept: () => void; onRejec
   );
 }
 
-function ReceiveScan({ onReceive }: { onReceive: (code: string) => void }) {
+function ReceiveScan({ onReceive, imeis = [], realImei }: { onReceive: (code: string) => void; imeis?: (string | null | undefined)[]; realImei: string }) {
   const [code, setCode] = useState("");
+  // IMEI 2 is accepted too: it is sent as the phone's main IMEI
+  const send = (raw: string) => { const c = normalizeScan(raw); if (!c) return; onReceive(imeis.some((x) => x && x.toUpperCase() === c) && realImei ? realImei : c); };
   return (
     <form
-      className="flex gap-2"
+      className="flex flex-wrap items-center gap-2"
       onSubmit={(e) => {
         e.preventDefault();
-        if (normalizeScan(code)) onReceive(normalizeScan(code));
+        send(code);
         setCode("");
       }}
     >
       <Input className="w-48" placeholder="Scan phone barcode" autoComplete="off" value={code} onChange={(e) => setCode(e.target.value)} />
       <Button size="sm" type="submit">Received</Button>
+      <CameraScan label="Camera" title="Scan this phone's IMEI or product code" onScan={(c) => { send(c); }} />
     </form>
   );
 }
