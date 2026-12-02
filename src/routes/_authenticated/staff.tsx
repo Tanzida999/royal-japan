@@ -57,6 +57,7 @@ function StaffPage() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
+  const [newType, setNewType] = useState("full_time");
   const [role, setRole] = useState<Role>("staff");
   const [shopId, setShopId] = useState("");
   const [error, setError] = useState("");
@@ -87,8 +88,9 @@ function StaffPage() {
     if (staff.some((s) => s.staff_code === staffCode)) return setError("That staff code is already used");
     await run(`Invite sent to ${email.trim()}`, async () => {
       const s = await invite({ data: { name, email, role, shop_id: shopId, staff_code: staffCode } });
-      setName(""); setEmail(""); setCode("");
-      setCard({ ...s, email, disabled: false });
+      if (newType !== "full_time") await db.rpc("set_employment_type", { _staff_id: s.id, _type: newType });
+      setName(""); setEmail(""); setCode(""); setNewType("full_time");
+      setCard({ ...s, email, disabled: false, employment_type: newType });
     });
   }
 
@@ -133,6 +135,12 @@ function StaffPage() {
             </select>
           </F>
           <F label="Staff code"><Input value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder={nextCode} maxLength={20} className="font-mono" /></F>
+          <F label="Type">
+            <select className="field" value={newType} onChange={(e) => setNewType(e.target.value)}>
+              <option value="full_time">Full time</option>
+              <option value="part_time">Part time</option>
+            </select>
+          </F>
         </div>
         {error && <p role="alert" className="text-sm font-semibold text-destructive">{error}</p>}
         {notice && <p className="text-sm font-semibold text-primary">{notice}</p>}
