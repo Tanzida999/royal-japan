@@ -44,7 +44,7 @@ const schema = z.object({
   color: z.string().trim().min(1, "Color is required").max(50),
   storage: z.string().trim().min(1, "Storage is required").max(20),
   condition: z.enum(CONDITIONS),
-  purchase_price: z.number().int().min(0, "Enter purchase price"),
+  purchase_price: z.number().int().min(1, "Enter the purchase price (required)"),
   selling_price: z.number().int().min(1, "Enter the selling price (required)"),
   supplier: z.string().uuid("Pick an active supplier"),
 });
@@ -744,7 +744,7 @@ function AddProduct() {
                 {BATTERY_OPTIONS.map((n) => <option key={n} value={n}>{n}%</option>)}
               </select>
             </Field>
-            <Field label="Purchase price (¥)">
+            <Field label="Purchase price (¥) — required">
               <Input ref={purchaseRef} inputMode="numeric" value={purchase} onChange={(e) => setPurchase(e.target.value.replace(/\D/g, ""))} />
             </Field>
             <Field label="Selling price (¥) — required">

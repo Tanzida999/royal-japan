@@ -28,7 +28,7 @@ export function validateBulkRows(rows: BulkRow[], existing: Set<string>, serialA
     if ((counts.get(imei) ?? 0) > 1) return "Duplicate (in this list)";
     if (!r.color.trim()) return "Missing color";
     if (!r.storage.trim()) return "Missing storage";
-    if (r.purchase_price === "") return "Missing purchase price";
+    if (r.purchase_price === "" || !(Number(r.purchase_price) > 0)) return "Missing purchase price";
     if (r.selling_price === "" || !(Number(r.selling_price) > 0)) return "Missing selling price";
     return "OK";
   });
