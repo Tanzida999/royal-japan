@@ -1,4 +1,4 @@
-export const CARRIERS = ["Japan Post", "Yamato", "Sagawa", "Other"] as const;
+export const CARRIERS = ["Japan Post", "EMS", "Yamato", "Sagawa", "Other"] as const;
 export const MAX_PHOTOS = 6;
 
 /** Official carrier tracking page with the number filled in; null when there is no official page. */
@@ -6,10 +6,14 @@ export function trackingUrl(carrier: string | null | undefined, number: string |
   const n = encodeURIComponent((number ?? "").replace(/\s/g, ""));
   if (!n) return null;
   if (carrier === "Japan Post") return `https://trackings.post.japanpost.jp/services/srv/search/?requestNo1=${n}&search.x=1&locale=ja`;
+  if (carrier === "EMS") return `https://trackings.post.japanpost.jp/services/srv/search/?requestNo1=${n}&search.x=1&locale=en`;
   if (carrier === "Yamato") return `https://toi.kuronekoyamato.co.jp/cgi-bin/tneko?number01=${n}`;
   if (carrier === "Sagawa") return `https://k2k.sagawa-exp.co.jp/p/web/okurijosearch.do?okurijoNo=${n}`;
   return null;
 }
+
+/** EMS numbers look like EA123456789JP (2 letters, 9 digits, JP). */
+export const EMS_NUMBER = /^[A-Z]{2}\d{9}JP$/;
 
 /** "" when the photo count is fine for this condition, otherwise the problem. */
 export function photoProblem(condition: string, count: number): string {

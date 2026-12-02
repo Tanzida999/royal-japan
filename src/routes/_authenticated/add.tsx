@@ -19,7 +19,7 @@ import { LoggedInStaff } from "@/components/LoggedInStaff";
 import { validateBulkRows, type BulkRow, SUPPLIER_PAYMENTS } from "@/lib/bulk";
 import { PhotoPicker, type PickedPhoto } from "@/components/PhotoPicker";
 import { TrackingFields } from "@/components/TrackingEditor";
-import { photoProblem } from "@/lib/product-extras";
+import { EMS_NUMBER, photoProblem } from "@/lib/product-extras";
 import { uploadProductPhotos } from "@/lib/product-photos";
 import { SupplierSelect } from "@/components/SupplierSelect";
 import { activeSuppliersQuery, supplierProblem } from "@/lib/supplier-directory";
@@ -313,6 +313,7 @@ function AddProduct() {
   function trackingOk() {
     if (tracking.trim() && !carrier) return "Pick a carrier for the tracking number";
     if (tracking.trim() && !/^[A-Za-z0-9-]{4,40}$/.test(tracking.replace(/\s/g, ""))) return "Tracking number looks wrong";
+    if (carrier === "EMS" && tracking.trim() && !EMS_NUMBER.test(tracking.replace(/\s/g, "").toUpperCase())) return "EMS number looks wrong (2 letters, 9 digits, JP — e.g. EA123456789JP)";
     return "";
   }
 
@@ -584,8 +585,9 @@ function AddProduct() {
           <Input inputMode="numeric" value={paid} onChange={(e) => setPaid(e.target.value.replace(/\D/g, ""))} />
         </Field>
       )}
-      <Field label="Shipping (optional)">
+      <Field label="Shipping (optional) — EMS for Nepal">
         <TrackingFields carrier={carrier} number={tracking} onCarrier={setCarrier} onNumber={setTracking} />
+        {bulk && carrier === "EMS" && <p className="text-xs text-muted-foreground">All phones in this list get the same EMS number (one parcel).</p>}
       </Field>
       <div className="space-y-2 rounded-md border p-3 sm:col-span-2">
         <Label htmlFor="invoice-file">Supplier invoice — required (photo or PDF)</Label>
