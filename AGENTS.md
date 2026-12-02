@@ -76,3 +76,7 @@
 ## EMS carrier (Nepal parcels)
 - Carrier list is Japan Post, EMS, Yamato, Sagawa, Other — in `CARRIERS` (product-extras.ts) and in the DB (`set_product_tracking`, `update_shipment`, `complete_pos_sale`, `shipments_carrier_check`; migration 20261202090000).
 - EMS is chosen in New Sale → payment: third sale type "EMS → Nepal" (channel online, platform "EMS → Nepal", carrier EMS, recipient name required, number must match `EMS_NUMBER` e.g. EA123456789JP). It then appears on Shipments; Track opens Japan Post's English page. Add Product hides EMS (`TrackingFields noEms`) — owner wants EMS on the sale, not the product.
+
+## Invoice for phones from the office (partial invoice)
+- Add Product has "This invoice also has phones for other shops": then the phones entered may add up to less than the invoice total (never more). `add_purchase_invoice(..., _partial boolean default false)` (migration 20261202100000). Without the tick the total must match exactly.
+- `body { padding-bottom: 96px }` on screen so the Netlify badge never covers the last buttons (Save all).

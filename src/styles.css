@@ -155,6 +155,11 @@
   }
 }
 
+/* Netlify shows a "Powered by Netlify" badge at the bottom of the screen: leave room so the last buttons (e.g. Save all) can scroll above it */
+@media screen {
+  body { padding-bottom: 96px; }
+}
+
 :root {
   --primary: #1565C0;
   --primary-foreground: oklch(1 0 0);

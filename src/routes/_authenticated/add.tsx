@@ -113,6 +113,8 @@ function AddProduct() {
   const [invoiceDate, setInvoiceDate] = useState("");
   const [invoiceT, setInvoiceT] = useState("");
   const [invoiceTotal, setInvoiceTotal] = useState("");
+  // the invoice also lists phones for other shops (office buys, phones go to branches): these phones are only part of it
+  const [invoicePartial, setInvoicePartial] = useState(false);
   const [scanProblem, setScanProblem] = useState("");
   const [scanNote, setScanNote] = useState("");
   const [already, setAlready] = useState<ProductRow | null>(null);
@@ -363,6 +365,10 @@ function AddProduct() {
     // the invoice amount must match what is entered as purchase price
     if (invoiceTotal === "" || !(Number(invoiceTotal) > 0)) return "Enter the invoice total (the amount on the supplier invoice) — it is required";
     const entered = bulk ? rows.reduce((a, r) => a + (Number(r.purchase_price) || 0), 0) : Number(purchase) || 0;
+    if (invoicePartial) {
+      if (entered > Number(invoiceTotal)) return `The phones here (¥${entered.toLocaleString("ja-JP")}) cost more than the whole invoice (¥${Number(invoiceTotal).toLocaleString("ja-JP")}). Check the prices or the invoice total.`;
+      return "";
+    }
     if (Number(invoiceTotal) !== entered) {
       return bulk
         ? `Invoice total ¥${Number(invoiceTotal).toLocaleString("ja-JP")} does not match the phones' purchase prices (total ¥${entered.toLocaleString("ja-JP")}). Check the prices or the invoice.`
@@ -382,10 +388,10 @@ function AddProduct() {
       if (up.error) throw up.error;
       const { error } = await db.rpc("add_purchase_invoice", {
         _shop: shopId || null, _supplier: supplier || null, _invoice_no: invoiceNo, _invoice_date: invoiceDate || null,
-        _total: invoiceTotal === "" ? null : Number(invoiceTotal), _t_number: invoiceT, _file_path: path, _file_name: invoiceFile.name, _product_ids: productIds,
+        _total: invoiceTotal === "" ? null : Number(invoiceTotal), _t_number: invoiceT, _file_path: path, _file_name: invoiceFile.name, _product_ids: productIds, _partial: invoicePartial,
       });
       if (error) throw error;
-      setInvoiceFile(null); setInvoiceNo(""); setInvoiceDate(""); setInvoiceT(""); setInvoiceTotal("");
+      setInvoiceFile(null); setInvoiceNo(""); setInvoiceDate(""); setInvoiceT(""); setInvoiceTotal(""); setInvoicePartial(false);
       if (invoiceInput.current) invoiceInput.current.value = "";
       return [];
     } catch (e) {
@@ -603,9 +609,9 @@ function AddProduct() {
         <Input ref={invoiceInput} id="invoice-file" type="file" accept="application/pdf,image/*" onChange={(e) => setInvoiceFile(e.target.files?.[0] ?? null)} />
         <div className="grid gap-2 sm:grid-cols-4">
           <label className="space-y-1 text-sm sm:col-span-1">
-            <span className="font-medium">{bulk ? "Invoice total ¥ — required" : "Price on invoice ¥ — required"}</span>
-            <Input aria-label="Invoice total" placeholder="Amount on the invoice" inputMode="numeric" value={invoiceTotal} onChange={(e) => setInvoiceTotal(e.target.value.replace(/\D/g, ""))}
-              className={invoiceTotal && Number(invoiceTotal) !== (bulk ? rows.reduce((a, r) => a + (Number(r.purchase_price) || 0), 0) : Number(purchase) || 0) ? "border-destructive" : ""} />
+            <span className="font-medium">{bulk || invoicePartial ? "Invoice total ¥ (合計) — required" : "Price on invoice ¥ — required"}</span>
+            <Input aria-label="Invoice total" placeholder={bulk || invoicePartial ? "合計 on the invoice" : "Amount on the invoice"} inputMode="numeric" value={invoiceTotal} onChange={(e) => setInvoiceTotal(e.target.value.replace(/\D/g, ""))}
+              className={invoiceTotal && invoiceOk() !== "" && invoiceFile ? "border-destructive" : ""} />
           </label>
           {invoiceFile && (
             <>
@@ -615,8 +621,16 @@ function AddProduct() {
             </>
           )}
         </div>
+        <label className="flex items-start gap-2 text-sm">
+          <input type="checkbox" className="mt-0.5 size-5" checked={invoicePartial} onChange={(e) => setInvoicePartial(e.target.checked)} />
+          <span><strong>This invoice also has phones for other shops</strong> (e.g. the office bought them and only some came here). Then the phones here can add up to less than the invoice total.</span>
+        </label>
         {invoiceTotal !== "" && (() => {
           const entered = bulk ? rows.reduce((a, r) => a + (Number(r.purchase_price) || 0), 0) : Number(purchase) || 0;
+          const n = bulk ? rows.filter((r) => r.imei || r.model_id).length : 1;
+          if (invoicePartial) return entered <= Number(invoiceTotal)
+            ? <p className="text-xs font-semibold text-emerald-700">✓ {n} phone{n > 1 ? "s" : ""} here ¥{entered.toLocaleString("ja-JP")} of the invoice ¥{Number(invoiceTotal).toLocaleString("ja-JP")} (the rest went to other shops)</p>
+            : <p className="text-xs font-semibold text-destructive">The phones here (¥{entered.toLocaleString("ja-JP")}) cost more than the whole invoice (¥{Number(invoiceTotal).toLocaleString("ja-JP")})</p>;
           return Number(invoiceTotal) === entered
             ? <p className="text-xs font-semibold text-emerald-700">✓ Invoice total matches the purchase price{bulk ? "s" : ""} (¥{entered.toLocaleString("ja-JP")})</p>
             : <p className="text-xs font-semibold text-destructive">Purchase price does not match the invoice (entered{bulk ? " total" : ""} ¥{entered.toLocaleString("ja-JP")})</p>;
