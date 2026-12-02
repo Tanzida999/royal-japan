@@ -595,9 +595,8 @@ function AddProduct() {
           <Input inputMode="numeric" value={paid} onChange={(e) => setPaid(e.target.value.replace(/\D/g, ""))} />
         </Field>
       )}
-      <Field label="Shipping (optional) — EMS for Nepal">
-        <TrackingFields carrier={carrier} number={tracking} onCarrier={setCarrier} onNumber={setTracking} />
-        {bulk && carrier === "EMS" && <p className="text-xs text-muted-foreground">All phones in this list get the same EMS number (one parcel).</p>}
+      <Field label="Shipping (optional)">
+        <TrackingFields noEms carrier={carrier} number={tracking} onCarrier={setCarrier} onNumber={setTracking} />
       </Field>
       <div className="space-y-2 rounded-md border p-3 sm:col-span-2">
         <Label htmlFor="invoice-file">Supplier invoice — required (photo or PDF)</Label>

@@ -1,7 +1,8 @@
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { Wallet, CreditCard, QrCode, Landmark, Users, Store, Truck, PackageCheck } from 'lucide-react';
+import { Wallet, CreditCard, QrCode, Landmark, Users, Store, Truck, PackageCheck, Plane } from 'lucide-react';
+import { EMS_NUMBER } from '@/lib/product-extras';
 import { useRegister } from '@/lib/register-store';
 import { registerTotals, tenderTotals, type Tender } from '@/lib/register-rules';
 import { registerQuery } from '@/lib/register-data';
@@ -16,6 +17,8 @@ import { Input } from '@/components/ui/input';
 import { LoggedInStaff } from '@/components/LoggedInStaff';
 import { TrackingFields } from '@/components/TrackingEditor';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+
+const EMS_PLATFORM = 'EMS → Nepal';
 
 export const Route = createFileRoute('/_authenticated/payment')({
   head: () => pageMeta('Payment — Royal Japan Register', 'Cash, card, PayPay, bank and COD payments for in-store and online sales.'),
@@ -56,6 +59,8 @@ function Payment() {
   let totals = { subtotal: 0, discount: 0, total: 0, tax: 0, count: 0 };
   let issue = '';
   const online = channel === 'online';
+  // EMS to Nepal: an online/post sale with carrier EMS and the EMS number from the label
+  const ems = online && platform === EMS_PLATFORM;
   const shippingFee = online ? fee : 0;
   try {
     totals = registerTotals(lines, cart.discount, privileged, data?.settings?.staff_discount_percent ?? 0);
@@ -67,6 +72,8 @@ function Payment() {
   }
   if (!issue && online && cod && !fee) issue = 'Pick the COD shipping fee';
   if (!issue && online && tracking.trim() && !carrier) issue = 'Pick the carrier for the tracking number';
+  if (!issue && ems && !(name.trim() || customer)) issue = 'Write who the EMS parcel goes to (recipient name)';
+  if (!issue && ems && tracking.trim() && !EMS_NUMBER.test(tracking.replace(/\s/g, '').toUpperCase())) issue = 'EMS number looks wrong (2 letters, 9 digits, JP — e.g. EA123456789JP)';
 
   const methods = [
     { name: 'Cash', label: 'Cash', icon: Wallet },
@@ -163,12 +170,29 @@ function Payment() {
         <LoggedInStaff me={me} value={staff} onChange={setStaff} />
 
         {/* Sale type */}
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-3 gap-3">
           <Button variant={channel === 'in_store' ? 'default' : 'outline'} className="h-16 [&_svg]:size-6" onClick={() => { setChannel('in_store'); setCod(false); }}><Store />In-store sale</Button>
-          <Button variant={online ? 'default' : 'outline'} className="h-16 [&_svg]:size-6" onClick={() => setChannel('online')}><Truck />Online / by post</Button>
+          <Button variant={online && !ems ? 'default' : 'outline'} className="h-16 [&_svg]:size-6" onClick={() => { setChannel('online'); if (ems) { setPlatform(''); setCarrier(''); setTracking(''); } }}><Truck />Online / by post</Button>
+          <Button variant={ems ? 'default' : 'outline'} className="h-16 [&_svg]:size-6" onClick={() => { setChannel('online'); setPlatform(EMS_PLATFORM); setCarrier('EMS'); setCod(false); setFee(0); if (carrier !== 'EMS') setTracking(''); }}><Plane />EMS → Nepal</Button>
         </div>
 
-        {online && (
+        {ems && (
+          <div className="space-y-3 rounded-xl border border-primary/40 p-4">
+            <p className="text-sm font-semibold">✈ EMS parcel to Nepal</p>
+            <label className="block space-y-1 text-sm">EMS number (on the EMS label — can be added later on the Shipments page)
+              <Input aria-label="EMS number" className="font-mono uppercase" placeholder="EA123456789JP" maxLength={13} value={tracking}
+                onChange={(e) => setTracking(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))} />
+            </label>
+            {tracking && !EMS_NUMBER.test(tracking) && <p className="text-xs font-semibold text-amber-700">An EMS number is 2 letters, 9 digits, then JP (e.g. EA123456789JP).</p>}
+            <div className="grid gap-2 sm:grid-cols-2">
+              <Input aria-label="Recipient name" placeholder="Recipient name (required)" value={name} maxLength={100} onChange={(e) => setName(e.target.value)} />
+              <Input aria-label="Recipient phone" placeholder="Phone in Nepal" value={phone} maxLength={50} onChange={(e) => setPhone(e.target.value)} />
+              <Input aria-label="Address" className="sm:col-span-2" placeholder="Address in Nepal" value={address} maxLength={300} onChange={(e) => setAddress(e.target.value)} />
+            </div>
+            <p className="text-xs text-muted-foreground">Track it on the Shipments page (Track opens Japan Post EMS tracking).</p>
+          </div>
+        )}
+        {online && !ems && (
           <div className="space-y-3 rounded-xl border p-4">
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="space-y-1 text-sm">Platform

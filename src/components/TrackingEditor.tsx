@@ -12,25 +12,22 @@ export function TrackButton({ carrier, number }: { carrier: string | null; numbe
   return <Button asChild size="sm" variant="outline"><a href={url} target="_blank" rel="noopener noreferrer"><ExternalLink className="size-4" />Track</a></Button>;
 }
 
-/** Carrier + tracking number inputs (controlled). EMS (Japan Post international) is one tap, for parcels to Nepal. */
-export function TrackingFields({ carrier, number, onCarrier, onNumber }: { carrier: string; number: string; onCarrier: (v: string) => void; onNumber: (v: string) => void }) {
+/** Carrier + tracking number inputs (controlled). EMS = Japan Post international (Nepal parcels, chosen in New Sale). */
+export function TrackingFields({ carrier, number, onCarrier, onNumber, noEms }: { carrier: string; number: string; onCarrier: (v: string) => void; onNumber: (v: string) => void; noEms?: boolean }) {
   const ems = carrier === "EMS";
   const n = number.replace(/\s/g, "").toUpperCase();
   return (
     <div className="space-y-2">
-      <div className="flex flex-wrap gap-2">
-        <Button type="button" size="sm" variant={ems ? "default" : "outline"} onClick={() => onCarrier(ems ? "" : "EMS")}>✈ EMS → Nepal</Button>
-      </div>
       <div className="grid gap-2 sm:grid-cols-2">
         <select aria-label="Carrier" className="field" value={carrier} onChange={(e) => onCarrier(e.target.value)}>
           <option value="">No shipping</option>
-          {CARRIERS.map((c) => <option key={c} value={c}>{c === "EMS" ? "EMS (international · Nepal)" : c}</option>)}
+          {CARRIERS.filter((c) => !noEms || c !== "EMS").map((c) => <option key={c} value={c}>{c === "EMS" ? "EMS (international · Nepal)" : c}</option>)}
         </select>
         <Input aria-label="Tracking number" placeholder={ems ? "EMS number e.g. EA123456789JP" : "Tracking number"} value={number} maxLength={40}
           className={ems ? "font-mono uppercase" : undefined} onChange={(e) => onNumber(ems ? e.target.value.toUpperCase().replace(/\s/g, "") : e.target.value)} />
       </div>
       {ems && n && !EMS_NUMBER.test(n) && <p className="text-xs font-semibold text-amber-700">An EMS number is 2 letters, 9 digits, then JP (e.g. EA123456789JP). Check the label.</p>}
-      {ems && !n && <p className="text-xs text-muted-foreground">Scan or type the number on the EMS label. You can also add it later on the phone's page.</p>}
+      {ems && !n && <p className="text-xs text-muted-foreground">Type the number on the EMS label (e.g. EA123456789JP).</p>}
     </div>
   );
 }

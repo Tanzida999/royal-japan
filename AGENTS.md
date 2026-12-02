@@ -75,4 +75,4 @@
 
 ## EMS carrier (Nepal parcels)
 - Carrier list is Japan Post, EMS, Yamato, Sagawa, Other — in `CARRIERS` (product-extras.ts) and in the DB (`set_product_tracking`, `update_shipment`, `complete_pos_sale`, `shipments_carrier_check`; migration 20261202090000).
-- `TrackingFields` has a one-tap "✈ EMS → Nepal" button; EMS numbers must match `EMS_NUMBER` (EA123456789JP). Bulk Add Product puts the same EMS number on every phone in the list (one parcel). Track opens Japan Post's English page.
+- EMS is chosen in New Sale → payment: third sale type "EMS → Nepal" (channel online, platform "EMS → Nepal", carrier EMS, recipient name required, number must match `EMS_NUMBER` e.g. EA123456789JP). It then appears on Shipments; Track opens Japan Post's English page. Add Product hides EMS (`TrackingFields noEms`) — owner wants EMS on the sale, not the product.
