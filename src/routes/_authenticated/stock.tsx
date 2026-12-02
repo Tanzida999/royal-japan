@@ -4,6 +4,7 @@ import { useCurrentShop, settingsQuery } from "@/lib/shop-context";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { db } from "@/lib/catalog";
 import { supabase } from "@/integrations/supabase/client";
 import { jstDate, meQuery, PRODUCT_SELECT, shopsQuery, yen, type ProductRow } from "@/lib/app";
 import { Button } from "@/components/ui/button";
@@ -37,6 +38,21 @@ function Stock() {
     },
   });
 
+  // who added each phone (names only, every shop can see them)
+  const { data: names = {} } = useQuery({
+    queryKey: ["staff-names"],
+    staleTime: 10 * 60_000,
+    queryFn: async () => {
+      const { data, error } = await db.rpc("staff_names");
+      if (error) return {} as Record<string, string>;
+      return Object.fromEntries(((data ?? []) as { id: string; name: string }[]).map((x) => [x.id, x.name])) as Record<string, string>;
+    },
+  });
+  const addedBy = (r: ProductRow) => {
+    const x = r as ProductRow & { created_by?: string | null; staff_code?: string | null };
+    return (x.created_by && names[x.created_by]) || x.staff_code || "—";
+  };
+
   // Costs are only readable by owners (enforced in the database); staff get nothing back.
   const { data: costs = {} } = useQuery({
     queryKey: ["stock-costs"],
@@ -54,7 +70,7 @@ function Stock() {
       (!shop || r.current_shop_id === shop) &&
       (!hasTracking || Boolean(r.tracking_number)) &&
       (!q ||
-        [r.product_code, r.imei, r.models?.brand, r.models?.model, r.color, r.storage]
+        [r.product_code, r.imei, r.models?.brand, r.models?.model, r.color, r.storage, addedBy(r)]
           .join(" ")
           .toLowerCase()
           .includes(q)),
@@ -78,7 +94,7 @@ function Stock() {
     <div className="space-y-4">
       <div className="page-toolbar">
         <h1 className="mr-auto text-2xl font-bold">Stock ({filtered.length})</h1>
-        <Input className="w-full sm:w-64" placeholder="Search code, IMEI, model…" value={search} onChange={(e) => setSearch(e.target.value)} />
+        <Input className="w-full sm:w-64" placeholder="Search code, IMEI, model, staff…" value={search} onChange={(e) => setSearch(e.target.value)} />
         <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" checked={hasTracking} onChange={(e) => setHasTracking(e.target.checked)} />Has tracking</label>
 
       </div>
@@ -92,6 +108,7 @@ function Stock() {
               <th className="p-2">Color</th>
               <th className="p-2">Cond.</th>
               <th className="p-2">Shop</th>
+              <th className="p-2">Added by</th>
               <th className="p-2 text-right">Price</th>
               {isOwner && <th className="p-2 text-right">Cost</th>}
               <th className="p-2"></th>
@@ -99,10 +116,10 @@ function Stock() {
           </thead>
           <tbody>
             {isLoading && (
-              <tr><td className="p-4 text-muted-foreground" colSpan={9}>Loading…</td></tr>
+              <tr><td className="p-4 text-muted-foreground" colSpan={10}>Loading…</td></tr>
             )}
             {!isLoading && filtered.length === 0 && (
-              <tr><td className="p-4 text-muted-foreground" colSpan={9}>No phones in stock.</td></tr>
+              <tr><td className="p-4 text-muted-foreground" colSpan={10}>No phones in stock.</td></tr>
             )}
             {filtered.map((r) => (
               <tr key={r.id} className="border-t">
@@ -116,6 +133,7 @@ function Stock() {
                 <td className="p-2">{r.color}</td>
                 <td className="p-2">{r.condition}{r.battery_health ? <div className="text-xs text-muted-foreground">Battery {r.battery_health}%</div> : null}</td>
                 <td className="p-2">{r.shops?.name}</td>
+                <td className="p-2">{addedBy(r)}<div className="text-xs text-muted-foreground">{jstDate(r.created_at)}</div></td>
                 <td className="p-2 text-right">{yen(r.selling_price)}</td>
                 {isOwner && <td className="p-2 text-right">{costs[r.id] != null ? yen(costs[r.id]) : "—"}</td>}
                 <td className="p-2">

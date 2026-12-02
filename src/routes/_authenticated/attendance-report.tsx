@@ -8,6 +8,10 @@ import { pageMeta } from "@/lib/metadata";
 import { friendlyError, hm, jstTime, KIND_LABEL, type AttEvent } from "@/lib/attendance";
 
 const STANDARD_DAY = 480; // 8 hours (労働基準法)
+const todayJst = () => new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
+/** still clocked in today (not a forgotten clock-out) */
+const workingNow = (d: Day) => d.open_day && d.day === todayJst();
+const missingOut = (d: Day) => d.open_day && d.day !== todayJst();
 const net = (d: Day) => Math.max(0, d.worked_min - d.break_min);
 const over = (d: Day) => Math.max(0, net(d) - STANDARD_DAY);
 import { Button } from "@/components/ui/button";
@@ -49,11 +53,11 @@ function Report() {
   });
 
   const staff = useMemo(() => {
-    const m = new Map<string, { id: string; name: string; code: string; days: Day[] } & Totals>();
+    const m = new Map<string, { id: string; name: string; code: string; days: Day[]; now: string | null } & Totals>();
     for (const r of rows) {
-      const s = m.get(r.staff_id) ?? { id: r.staff_id, name: r.name, code: r.staff_code, days: [], worked: 0, brk: 0, net: 0, over: 0, outside: 0, extra: 0, untracked: 0, open: 0 };
+      const s = m.get(r.staff_id) ?? { id: r.staff_id, name: r.name, code: r.staff_code, days: [], now: null, worked: 0, brk: 0, net: 0, over: 0, outside: 0, extra: 0, untracked: 0, open: 0 };
       s.days.push(r); s.worked += r.worked_min; s.brk += r.break_min; s.net += net(r); s.over += over(r);
-      s.outside += r.outside_min; s.extra += r.extra_outside_min; s.untracked += r.untracked_min; if (r.open_day) s.open += 1;
+      s.outside += r.outside_min; s.extra += r.extra_outside_min; s.untracked += r.untracked_min; if (missingOut(r)) s.open += 1; if (workingNow(r)) s.now = r.first_in;
       m.set(r.staff_id, s);
     }
     return [...m.values()];
@@ -61,7 +65,7 @@ function Report() {
 
   function csv() {
     const head = ["Staff", "Code", "Date", "Day", "Clock in", "Clock out", "Clocked (h:mm)", "Break allowed", "Work hours", "Overtime (over 8 h)", "Outside shop", "Extra outside (over break)", "Not tracked", "Missing clock-out", "Clock in/out outside shop", "Fixed by manager"];
-    const lines = rows.map((r) => [r.name, r.staff_code, r.day, weekday(r.day), jstTime(r.first_in), jstTime(r.last_out), hm(r.worked_min), hm(r.break_min), hm(net(r)), hm(over(r)), hm(r.outside_min), hm(r.extra_outside_min), hm(r.untracked_min), r.open_day ? "YES" : "", r.outside_fence ? "YES" : "", r.manual ? "YES" : ""]);
+    const lines = rows.map((r) => [r.name, r.staff_code, r.day, weekday(r.day), jstTime(r.first_in), jstTime(r.last_out), hm(r.worked_min), hm(r.break_min), hm(net(r)), hm(over(r)), hm(r.outside_min), hm(r.extra_outside_min), hm(r.untracked_min), missingOut(r) ? "YES" : workingNow(r) ? "Working now" : "", r.outside_fence ? "YES" : "", r.manual ? "YES" : ""]);
     const total = staff.map((s) => [s.name, s.code, "TOTAL", `${s.days.length} days`, "", "", hm(s.worked), hm(s.brk), hm(s.net), hm(s.over), hm(s.outside), hm(s.extra), hm(s.untracked), s.open || "", "", ""]);
     const text = [head, ...lines, [], ...total].map((l) => l.map((v) => `"${String(v ?? "").replace(/"/g, '""')}"`).join(",")).join("\r\n");
     const a = document.createElement("a");
@@ -99,20 +103,24 @@ function Report() {
                     <td className="p-2 font-mono">{hm(s.outside)}</td>
                     <td className={`p-2 font-mono ${s.extra ? "font-semibold text-destructive" : ""}`}>{hm(s.extra)}</td>
                     <td className="p-2 font-mono text-muted-foreground">{hm(s.untracked)}</td>
-                    <td className={`p-2 text-xs ${s.open ? "font-semibold text-destructive" : ""}`}>{s.open ? `${s.open} missing clock-out` : ""}</td>
+                    <td className="p-2 text-xs">
+                      {s.now && <span className="mr-1 inline-block rounded bg-emerald-100 px-1.5 py-0.5 font-semibold text-emerald-800">● Working now · in {jstTime(s.now)}</span>}
+                      {s.open > 0 && <span className="inline-block rounded bg-destructive/10 px-1.5 py-0.5 font-semibold text-destructive">{s.open} forgot to clock out</span>}
+                    </td>
                     <td className="p-2 text-right"><Button size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); void resetDevice(s.id, s.name); }}>Reset fingerprint</Button></td>
                   </tr>
                   {open === s.id && s.days.map((d) => (
                     <tr key={d.day} className="border-t bg-muted/20">
                       <td className="p-2 pl-8">{d.day.slice(5)} ({weekday(d.day)})</td>
-                      <td className="p-2 font-mono" colSpan={1}>{jstTime(d.first_in)}–{d.open_day && !d.last_out ? "?" : jstTime(d.last_out)}</td>
+                      <td className="p-2 font-mono" colSpan={1}>{jstTime(d.first_in)}–{workingNow(d) ? "now" : missingOut(d) && !d.last_out ? "?" : jstTime(d.last_out)}</td>
                       <td className="p-2 font-mono" title={`Clocked ${hm(d.worked_min)} − break ${hm(d.break_min)}`}>{hm(net(d))}</td>
                       <td className="p-2 font-mono">{over(d) ? hm(over(d)) : ""}</td>
                       <td className="p-2 font-mono">{hm(d.outside_min)}</td>
                       <td className={`p-2 font-mono ${d.extra_outside_min ? "font-semibold text-destructive" : ""}`}>{d.extra_outside_min ? hm(d.extra_outside_min) : ""}</td>
                       <td className="p-2 font-mono text-muted-foreground">{d.untracked_min ? hm(d.untracked_min) : ""}</td>
                       <td className="p-2 text-xs">
-                        {d.open_day && <span className="mr-1 rounded bg-destructive/10 px-1.5 py-0.5 text-destructive">No clock-out</span>}
+                        {workingNow(d) && <span className="mr-1 rounded bg-emerald-100 px-1.5 py-0.5 font-semibold text-emerald-800">Working now · waiting for clock-out</span>}
+                        {missingOut(d) && <span className="mr-1 rounded bg-destructive/10 px-1.5 py-0.5 text-destructive">Forgot to clock out</span>}
                         {d.outside_fence && <span className="mr-1 rounded bg-amber-100 px-1.5 py-0.5 text-amber-800">Outside shop area</span>}
                         {d.manual && <span className="rounded bg-muted px-1.5 py-0.5">Fixed</span>}
                       </td>

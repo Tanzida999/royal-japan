@@ -51,6 +51,8 @@ function StaffPage() {
     },
   });
 
+  const fq = find.trim().toLowerCase();
+  const shown = !fq ? staff : staff.filter((s) => [s.name, s.staff_code, s.email, s.role, shopName(s.shop_id)].join(" ").toLowerCase().includes(fq));
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
@@ -60,6 +62,7 @@ function StaffPage() {
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [card, setCard] = useState<StaffRow | null>(null);
+  const [find, setFind] = useState("");
   const [edit, setEdit] = useState<{ id: string; shop_id: string; role: Role } | null>(null);
   const nextCode = `STF-${String(staff.length + 1).padStart(3, "0")}`;
 
@@ -133,13 +136,18 @@ function StaffPage() {
         <Button type="submit" disabled={busy}>{busy ? "Sending…" : "Invite staff"}</Button>
       </form>
 
+      <div className="flex flex-wrap items-center gap-2">
+        <Input className="w-full sm:w-72" placeholder="Search name, staff code, email, shop…" value={find} onChange={(e) => setFind(e.target.value)} aria-label="Search staff" />
+        {find && <span className="text-sm text-muted-foreground">{shown.length} of {staff.length}</span>}
+      </div>
       <div className="overflow-x-auto rounded-xl border bg-card">
         <table className="w-full text-sm">
           <thead className="bg-muted text-left">
             <tr><th className="p-2">Code</th><th className="p-2">Name</th><th className="p-2">Role</th><th className="p-2">Shop</th><th className="p-2">Status</th><th className="p-2"></th></tr>
           </thead>
           <tbody>
-            {staff.map((s) => (
+            {shown.length === 0 && <tr><td className="p-4 text-muted-foreground" colSpan={6}>No staff match "{find}".</td></tr>}
+            {shown.map((s) => (
               <tr key={s.id} className={`border-t ${s.disabled ? "opacity-60" : ""}`}>
                 <td className="p-2 font-mono">{s.staff_code}</td>
                 <td className="p-2">{s.name}<div className="text-xs text-muted-foreground">{s.email}</div></td>
