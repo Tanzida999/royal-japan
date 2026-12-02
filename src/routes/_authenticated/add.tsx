@@ -71,6 +71,7 @@ function AddProduct() {
   const imeiRef = useRef<HTMLInputElement>(null);
   const brandRef = useRef<HTMLInputElement>(null);
   const purchaseRef = useRef<HTMLInputElement>(null);
+  const invoiceInput = useRef<HTMLInputElement>(null);
   const [autoFilled, setAutoFilled] = useState<string[]>([]);
   const [jan, setJan] = useState("");
   const [janKnown, setJanKnown] = useState(false);
@@ -348,6 +349,14 @@ function AddProduct() {
     if (!/^(application\/pdf|image\/)/.test(invoiceFile.type)) return "Invoice must be a PDF or a photo";
     const t = invoiceT.toUpperCase().replace(/[\s-]/g, "");
     if (t && !/^T\d{13}$/.test(t)) return "T-number must be T followed by 13 digits";
+    // the invoice amount must match what is entered as purchase price
+    if (invoiceTotal === "" || !(Number(invoiceTotal) > 0)) return "Enter the invoice total (the amount on the supplier invoice) — it is required";
+    const entered = bulk ? rows.reduce((a, r) => a + (Number(r.purchase_price) || 0), 0) : Number(purchase) || 0;
+    if (Number(invoiceTotal) !== entered) {
+      return bulk
+        ? `Invoice total ¥${Number(invoiceTotal).toLocaleString("ja-JP")} does not match the phones' purchase prices (total ¥${entered.toLocaleString("ja-JP")}). Check the prices or the invoice.`
+        : `Invoice total ¥${Number(invoiceTotal).toLocaleString("ja-JP")} does not match the purchase price ¥${entered.toLocaleString("ja-JP")}. If this invoice has several phones, use Bulk mode.`;
+    }
     return "";
   }
 
@@ -365,7 +374,8 @@ function AddProduct() {
         _total: invoiceTotal === "" ? null : Number(invoiceTotal), _t_number: invoiceT, _file_path: path, _file_name: invoiceFile.name, _product_ids: productIds,
       });
       if (error) throw error;
-      // keep the invoice selected: the next phone is often from the same invoice (change it if not)
+      setInvoiceFile(null); setInvoiceNo(""); setInvoiceDate(""); setInvoiceT(""); setInvoiceTotal("");
+      if (invoiceInput.current) invoiceInput.current.value = "";
       return [];
     } catch (e) {
       return [`Invoice not saved: ${e instanceof Error ? e.message : "upload failed"}`];
@@ -579,17 +589,29 @@ function AddProduct() {
       </Field>
       <div className="space-y-2 rounded-md border p-3 sm:col-span-2">
         <Label htmlFor="invoice-file">Supplier invoice — required (photo or PDF)</Label>
-        <Input id="invoice-file" type="file" accept="application/pdf,image/*" onChange={(e) => setInvoiceFile(e.target.files?.[0] ?? null)} />
-        {invoiceFile && (
-          <div className="grid gap-2 sm:grid-cols-4">
-            <Input aria-label="Invoice number" placeholder="Invoice no." value={invoiceNo} maxLength={50} onChange={(e) => setInvoiceNo(e.target.value)} />
-            <Input aria-label="Invoice date" type="date" value={invoiceDate} onChange={(e) => setInvoiceDate(e.target.value)} />
-            <Input aria-label="T-number" placeholder="T-number (T + 13 digits)" value={invoiceT} maxLength={16} onChange={(e) => setInvoiceT(e.target.value)} />
-            <Input aria-label="Invoice total" placeholder="Invoice total ¥" inputMode="numeric" value={invoiceTotal} onChange={(e) => setInvoiceTotal(e.target.value.replace(/\D/g, ""))} />
-          </div>
-        )}
+        <Input ref={invoiceInput} id="invoice-file" type="file" accept="application/pdf,image/*" onChange={(e) => setInvoiceFile(e.target.files?.[0] ?? null)} />
+        <div className="grid gap-2 sm:grid-cols-4">
+          <label className="space-y-1 text-sm sm:col-span-1">
+            <span className="font-medium">Invoice total ¥ — required</span>
+            <Input aria-label="Invoice total" placeholder="Amount on the invoice" inputMode="numeric" value={invoiceTotal} onChange={(e) => setInvoiceTotal(e.target.value.replace(/\D/g, ""))}
+              className={invoiceTotal && Number(invoiceTotal) !== (bulk ? rows.reduce((a, r) => a + (Number(r.purchase_price) || 0), 0) : Number(purchase) || 0) ? "border-destructive" : ""} />
+          </label>
+          {invoiceFile && (
+            <>
+              <Input aria-label="Invoice number" placeholder="Invoice no." value={invoiceNo} maxLength={50} onChange={(e) => setInvoiceNo(e.target.value)} className="self-end" />
+              <Input aria-label="Invoice date" type="date" value={invoiceDate} onChange={(e) => setInvoiceDate(e.target.value)} className="self-end" />
+              <Input aria-label="T-number" placeholder="T-number (T + 13 digits)" value={invoiceT} maxLength={16} onChange={(e) => setInvoiceT(e.target.value)} className="self-end" />
+            </>
+          )}
+        </div>
+        {invoiceTotal !== "" && (() => {
+          const entered = bulk ? rows.reduce((a, r) => a + (Number(r.purchase_price) || 0), 0) : Number(purchase) || 0;
+          return Number(invoiceTotal) === entered
+            ? <p className="text-xs font-semibold text-emerald-700">✓ Invoice total matches the purchase price{bulk ? "s" : ""} (¥{entered.toLocaleString("ja-JP")})</p>
+            : <p className="text-xs font-semibold text-destructive">Does not match: purchase price{bulk ? "s total" : ""} ¥{entered.toLocaleString("ja-JP")}</p>;
+        })()}
         {bulk && invoiceFile && <p className="text-xs text-muted-foreground">This invoice will be linked to every product in this batch.</p>}
-        {!bulk && invoiceFile && <p className="text-xs text-muted-foreground">{invoiceFile.name} stays selected for the next phone. Choose a different file if the next phone has another invoice.</p>}
+        {!bulk && <p className="text-xs text-muted-foreground">One invoice with several phones? Use Bulk mode — the invoice total must match all the phones together.</p>}
       </div>
     </>
   );

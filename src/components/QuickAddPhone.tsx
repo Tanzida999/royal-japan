@@ -37,6 +37,7 @@ export function QuickAddPhone({ imei: firstImei, shopId, onAdded, onCancel }: { 
   const [price, setPrice] = useState("");
   const [supplier, setSupplier] = useState(() => { try { return localStorage.getItem(LAST_SUPPLIER) ?? ""; } catch { return ""; } });
   const [invoice, setInvoice] = useState<File | null>(null);
+  const [invoiceTotal, setInvoiceTotal] = useState("");
   const [hint, setHint] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -73,6 +74,8 @@ export function QuickAddPhone({ imei: firstImei, shopId, onAdded, onCancel }: { 
     if (!invoice) return setError("Add the supplier invoice (photo or PDF) — it is required");
     if (invoice.size > 10 * 1024 * 1024) return setError("Invoice file is too big (max 10 MB)");
     if (!/^(application\/pdf|image\/)/.test(invoice.type)) return setError("Invoice must be a photo or a PDF");
+    if (!(Number(invoiceTotal) > 0)) return setError("Enter the invoice total (the amount on the supplier invoice)");
+    if (Number(invoiceTotal) !== Number(cost)) return setError(`Invoice total ¥${Number(invoiceTotal).toLocaleString("ja-JP")} does not match the purchase price ¥${Number(cost).toLocaleString("ja-JP")}`);
     setBusy(true);
     const { data, error: e } = await supabase.rpc("add_product_with_supplier", {
       _shop_id: shopId, _model_id: modelId, _imei: imei, _color: color, _storage: storage, _condition: condition,
@@ -88,7 +91,7 @@ export function QuickAddPhone({ imei: firstImei, shopId, onAdded, onCancel }: { 
       const path = `${me?.id}/${crypto.randomUUID()}.${isPdf ? "pdf" : "jpg"}`;
       const up = await db.storage.from("invoices").upload(path, blob, { contentType: isPdf ? "application/pdf" : "image/jpeg" });
       if (up.error) throw up.error;
-      const r = await db.rpc("add_purchase_invoice", { _shop: shopId, _supplier: supplier, _invoice_no: "", _invoice_date: null, _total: null, _t_number: "", _file_path: path, _file_name: invoice.name, _product_ids: [data.id] });
+      const r = await db.rpc("add_purchase_invoice", { _shop: shopId, _supplier: supplier, _invoice_no: "", _invoice_date: null, _total: Number(invoiceTotal), _t_number: "", _file_path: path, _file_name: invoice.name, _product_ids: [data.id] });
       if (r.error) throw r.error;
     } catch (x) { problems.push(`Invoice: ${x instanceof Error ? x.message : "upload failed"}`); }
     if (imei2) { const r = await db.rpc("set_product_imei2", { _product_id: data.id, _imei2: imei2 }); if (r.error) problems.push(`IMEI 2: ${r.error.message}`); }
@@ -128,7 +131,10 @@ export function QuickAddPhone({ imei: firstImei, shopId, onAdded, onCancel }: { 
         <label className="space-y-1 text-sm">Selling price (¥)<Input inputMode="numeric" value={price} onChange={(e) => setPrice(e.target.value.replace(/\D/g, ""))} /></label>
       </div>
       <div className="space-y-1 text-sm"><span>Bought from (supplier)</span><SupplierSelect value={supplier} onChange={setSupplier} /></div>
-      <label className="block space-y-1 text-sm">Supplier invoice — required (photo or PDF)<Input type="file" accept="application/pdf,image/*" onChange={(e) => setInvoice(e.target.files?.[0] ?? null)} /></label>
+      <div className="grid gap-2 sm:grid-cols-2">
+        <label className="block space-y-1 text-sm">Supplier invoice — required (photo or PDF)<Input type="file" accept="application/pdf,image/*" onChange={(e) => setInvoice(e.target.files?.[0] ?? null)} /></label>
+        <label className="block space-y-1 text-sm">Invoice total ¥ — must match purchase price<Input inputMode="numeric" value={invoiceTotal} className={invoiceTotal && invoiceTotal !== cost ? "border-destructive" : ""} onChange={(e) => setInvoiceTotal(e.target.value.replace(/\D/g, ""))} /></label>
+      </div>
       {error && <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/5 p-2 text-sm font-semibold text-destructive">{error}</p>}
       <div className="flex gap-2">
         <Button className="h-12 flex-1" disabled={busy} onClick={() => void save()}>{busy ? "Saving…" : "Save to stock & add to cart"}</Button>
