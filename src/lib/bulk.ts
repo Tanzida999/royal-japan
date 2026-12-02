@@ -29,7 +29,7 @@ export function validateBulkRows(rows: BulkRow[], existing: Set<string>, serialA
     if (!r.color.trim()) return "Missing color";
     if (!r.storage.trim()) return "Missing storage";
     if (r.purchase_price === "") return "Missing purchase price";
-    if (r.selling_price === "") return "Missing selling price";
+    if (r.selling_price === "" || !(Number(r.selling_price) > 0)) return "Missing selling price";
     return "OK";
   });
 }

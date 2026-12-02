@@ -82,7 +82,13 @@ export const ModelPicker = forwardRef<HTMLInputElement, Props>(function ModelPic
   const [showAll, setShowAll] = useState(false);
   const [recentIds, setRecentIds] = useState<string[]>(() => (typeof window === "undefined" ? [] : readRecent()));
 
-  const scoped = useMemo(() => (categoryId ? models.filter((m) => m.category_id === categoryId) : models), [models, categoryId]);
+  // Most stock is phones: with no category chosen, computer models are hidden (they show when a computer category is picked,
+  // or when a typed search only matches computers).
+  const computerCats = useMemo(() => new Set(categories.filter((c) => c.kind === "computer").map((c) => c.id)), [categories]);
+  const scoped = useMemo(
+    () => (categoryId ? models.filter((m) => m.category_id === categoryId) : models.filter((m) => !m.category_id || !computerCats.has(m.category_id))),
+    [models, categoryId, computerCats],
+  );
   const brands = useMemo(() => {
     const count = new Map<string, number>();
     for (const m of scoped) count.set(m.brand, (count.get(m.brand) ?? 0) + 1);
@@ -91,7 +97,11 @@ export const ModelPicker = forwardRef<HTMLInputElement, Props>(function ModelPic
     const rank = (b: string) => { const i = TOP.indexOf(b); return i < 0 ? TOP.length : i; };
     return [...count.entries()].sort((a, b) => rank(a[0]) - rank(b[0]) || b[1] - a[1]).map(([b]) => b);
   }, [scoped]);
-  const results = useMemo(() => searchModels(scoped, q, brand, compact ? 12 : 300), [scoped, q, brand, compact]);
+  const results = useMemo(() => {
+    const r = searchModels(scoped, q, brand, compact ? 12 : 300);
+    // typed something that is only a computer (e.g. "omen", "thinkpad") with no category chosen: still find it
+    return r.length || !q.trim() || categoryId ? r : searchModels(models, q, brand, compact ? 12 : 300);
+  }, [scoped, models, q, brand, compact, categoryId]);
   const selected = models.find((m) => m.id === value) ?? null;
   const activeCats = categories.filter((c) => c.active !== false);
 

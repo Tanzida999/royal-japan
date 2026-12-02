@@ -45,7 +45,7 @@ const schema = z.object({
   storage: z.string().trim().min(1, "Storage is required").max(20),
   condition: z.enum(CONDITIONS),
   purchase_price: z.number().int().min(0, "Enter purchase price"),
-  selling_price: z.number().int().min(0, "Enter selling price"),
+  selling_price: z.number().int().min(1, "Enter the selling price (required)"),
   supplier: z.string().uuid("Pick an active supplier"),
 });
 
@@ -747,7 +747,7 @@ function AddProduct() {
             <Field label="Purchase price (¥)">
               <Input ref={purchaseRef} inputMode="numeric" value={purchase} onChange={(e) => setPurchase(e.target.value.replace(/\D/g, ""))} />
             </Field>
-            <Field label="Selling price (¥)">
+            <Field label="Selling price (¥) — required">
               <Input inputMode="numeric" value={selling} onChange={(e) => setSelling(e.target.value.replace(/\D/g, ""))} />
             </Field>
           </div>
