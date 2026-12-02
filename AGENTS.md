@@ -83,3 +83,6 @@
 
 ## Shop code on labels
 - Product labels print `shops.label_code` (S1 Shinjuku 1, S2 Global Mobile & PC, S3 Rj Mobile Ikebukuro, S4 Akiba, S5 Istore Jp), never the shop name — phones get sold in other shops. `shopLabelCode(shops, shop_id)` in lib/app.ts; owner edits it on Shops ("Label code", `set_shop_label_code`). Migration 20261202110000.
+
+## Invoice check (photo/PDF only)
+- Add Product and Quick add ask only for the invoice file. `src/lib/invoice-ocr.ts` reads it in the browser (Tesseract.js for photos/scanned PDFs, pdf.js text for PDFs), `parseInvoice` finds item prices ("¥52,800x1 ¥52,800" → 52800, repeated per quantity) and all yen amounts, `matchPrices` checks each typed purchase price is on the invoice (each item line used once). Any miss → "Purchase price does not match the invoice" (row status in Bulk) and save is blocked; unreadable invoice → ask for a clearer photo/PDF. Invoice no./date/T-number/total fields and the "other shops" box were removed (owner: "just take the invoice image or pdf"); `add_purchase_invoice` gets _total = sum of the purchase prices.

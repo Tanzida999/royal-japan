@@ -24,6 +24,7 @@ import { uploadProductPhotos } from "@/lib/product-photos";
 import { SupplierSelect } from "@/components/SupplierSelect";
 import { activeSuppliersQuery, supplierProblem } from "@/lib/supplier-directory";
 import { categoriesQuery, db, PHONE_COLORS, COMPUTER_COLORS, PHONE_STORAGE, COMPUTER_DISK, COMPUTER_PROCESSORS, COMPUTER_GENERATIONS, COMPUTER_RAM, COMPUTER_DISPLAY, SERIAL_RE, BATTERY_OPTIONS, BATTERY_STATUSES, isBatteryStatus, PHONE_RAM, emptySpecs, type CategoryKind, type ComputerSpecs } from "@/lib/catalog";
+import { readInvoiceText, parseInvoice, matchPrices, yenList, type InvoicePrices } from "@/lib/invoice-ocr";
 import { compressImage } from "@/lib/product-extras";
 import { ModelPicker, type PickerModel } from "@/components/ModelPicker";
 import { ImeiPhotoButton } from "@/components/ImeiPhotoButton";
@@ -109,12 +110,20 @@ function AddProduct() {
   const [category, setCategory] = useState("");
   const [specs, setSpecs] = useState<ComputerSpecs>(emptySpecs());
   const [invoiceFile, setInvoiceFile] = useState<File | null>(null);
-  const [invoiceNo, setInvoiceNo] = useState("");
-  const [invoiceDate, setInvoiceDate] = useState("");
-  const [invoiceT, setInvoiceT] = useState("");
-  const [invoiceTotal, setInvoiceTotal] = useState("");
-  // the invoice also lists phones for other shops (office buys, phones go to branches): these phones are only part of it
-  const [invoicePartial, setInvoicePartial] = useState(false);
+  // prices read from the invoice: every purchase price typed must be on it
+  const [invoiceScan, setInvoiceScan] = useState<{ state: "idle" | "reading" | "ok" | "fail"; prices?: InvoicePrices; msg?: string }>({ state: "idle" });
+  const scanId = useRef(0);
+  function pickInvoice(f: File | null) {
+    setInvoiceFile(f);
+    const id = ++scanId.current;
+    if (!f) return setInvoiceScan({ state: "idle" });
+    setInvoiceScan({ state: "reading" });
+    readInvoiceText(f).then((text) => {
+      if (id !== scanId.current) return;
+      const prices = parseInvoice(text);
+      setInvoiceScan(prices.amounts.length ? { state: "ok", prices } : { state: "fail", msg: "No prices could be read on this invoice." });
+    }).catch((e) => { if (id === scanId.current) setInvoiceScan({ state: "fail", msg: e instanceof Error ? e.message : "Could not read the invoice." }); });
+  }
   const [scanProblem, setScanProblem] = useState("");
   const [scanNote, setScanNote] = useState("");
   const [already, setAlready] = useState<ProductRow | null>(null);
@@ -310,6 +319,7 @@ function AddProduct() {
     const twin = r?.imei ? rows.findIndex((o, k) => k !== i && o.imei2 === r.imei) : -1;
     if (twin >= 0) return `Same phone as row ${twin + 1} (this IMEI is its IMEI 2) — remove this row`;
     if (st !== "OK") return st;
+    if (invoiceScan.state === "ok" && !invoiceMatch().ok[i]) return "Purchase price does not match the invoice";
     if (r && modelKind(r.model_id) === "phone") {
       if (!r.battery) return "Pick battery health (from the phone)";
       if (!v && !r.oneImei) return "Add IMEI 2 from *#06# (or tick 1 IMEI)";
@@ -356,25 +366,24 @@ function AddProduct() {
     return problems;
   }
 
+  /** purchase prices entered (one per phone) and whether each is on the invoice */
+  function invoiceMatch(): { prices: number[]; ok: boolean[] } {
+    const prices = bulk ? rows.map((r) => Number(r.purchase_price) || 0) : [Number(purchase) || 0];
+    return { prices, ok: invoiceScan.state === "ok" && invoiceScan.prices ? matchPrices(prices, invoiceScan.prices) : prices.map(() => false) };
+  }
+
   function invoiceOk() {
     if (!invoiceFile) return "Add the supplier invoice (photo or PDF) — it is required";
     if (invoiceFile.size > 10 * 1024 * 1024) return "Invoice file is too big (max 10 MB)";
     if (!/^(application\/pdf|image\/)/.test(invoiceFile.type)) return "Invoice must be a PDF or a photo";
-    const t = invoiceT.toUpperCase().replace(/[\s-]/g, "");
-    if (t && !/^T\d{13}$/.test(t)) return "T-number must be T followed by 13 digits";
-    // the invoice amount must match what is entered as purchase price
-    if (invoiceTotal === "" || !(Number(invoiceTotal) > 0)) return "Enter the invoice total (the amount on the supplier invoice) — it is required";
-    const entered = bulk ? rows.reduce((a, r) => a + (Number(r.purchase_price) || 0), 0) : Number(purchase) || 0;
-    if (invoicePartial) {
-      if (entered > Number(invoiceTotal)) return `The phones here (¥${entered.toLocaleString("ja-JP")}) cost more than the whole invoice (¥${Number(invoiceTotal).toLocaleString("ja-JP")}). Check the prices or the invoice total.`;
-      return "";
-    }
-    if (Number(invoiceTotal) !== entered) {
-      return bulk
-        ? `Invoice total ¥${Number(invoiceTotal).toLocaleString("ja-JP")} does not match the phones' purchase prices (total ¥${entered.toLocaleString("ja-JP")}). Check the prices or the invoice.`
-        : `Purchase price does not match the invoice: invoice ¥${Number(invoiceTotal).toLocaleString("ja-JP")}, entered ¥${entered.toLocaleString("ja-JP")}. If this invoice has several phones, use Bulk mode.`;
-    }
-    return "";
+    if (invoiceScan.state === "reading") return "Reading the prices on the invoice… wait a moment";
+    if (invoiceScan.state !== "ok") return `Could not read the prices on the invoice. Take a clearer photo (whole invoice, flat, good light) or use the PDF. ${invoiceScan.msg ?? ""}`.trim();
+    const { prices, ok } = invoiceMatch();
+    const bad = prices.map((p, i) => ({ p, i })).filter((x) => !ok[x.i]);
+    if (!bad.length) return "";
+    return bulk
+      ? `Purchase price does not match the invoice: ${bad.map((x) => `row ${x.i + 1} ¥${x.p.toLocaleString("ja-JP")}`).join(", ")}`
+      : `Purchase price does not match the invoice: ¥${(prices[0] ?? 0).toLocaleString("ja-JP")} is not on the invoice`;
   }
 
   /** Upload the supplier invoice and link it to the saved products; returns problems. */
@@ -387,11 +396,11 @@ function AddProduct() {
       const up = await db.storage.from("invoices").upload(path, blob, { contentType: isPdf ? "application/pdf" : "image/jpeg" });
       if (up.error) throw up.error;
       const { error } = await db.rpc("add_purchase_invoice", {
-        _shop: shopId || null, _supplier: supplier || null, _invoice_no: invoiceNo, _invoice_date: invoiceDate || null,
-        _total: invoiceTotal === "" ? null : Number(invoiceTotal), _t_number: invoiceT, _file_path: path, _file_name: invoiceFile.name, _product_ids: productIds, _partial: invoicePartial,
+        _shop: shopId || null, _supplier: supplier || null, _invoice_no: "", _invoice_date: null,
+        _total: invoiceMatch().prices.reduce((a, b) => a + b, 0), _t_number: "", _file_path: path, _file_name: invoiceFile.name, _product_ids: productIds, _partial: false,
       });
       if (error) throw error;
-      setInvoiceFile(null); setInvoiceNo(""); setInvoiceDate(""); setInvoiceT(""); setInvoiceTotal(""); setInvoicePartial(false);
+      setInvoiceFile(null); setInvoiceScan({ state: "idle" });
       if (invoiceInput.current) invoiceInput.current.value = "";
       return [];
     } catch (e) {
@@ -606,37 +615,23 @@ function AddProduct() {
       </Field>
       <div className="space-y-2 rounded-md border p-3 sm:col-span-2">
         <Label htmlFor="invoice-file">Supplier invoice — required (photo or PDF)</Label>
-        <Input ref={invoiceInput} id="invoice-file" type="file" accept="application/pdf,image/*" onChange={(e) => setInvoiceFile(e.target.files?.[0] ?? null)} />
-        <div className="grid gap-2 sm:grid-cols-4">
-          <label className="space-y-1 text-sm sm:col-span-1">
-            <span className="font-medium">{bulk || invoicePartial ? "Invoice total ¥ (合計) — required" : "Price on invoice ¥ — required"}</span>
-            <Input aria-label="Invoice total" placeholder={bulk || invoicePartial ? "合計 on the invoice" : "Amount on the invoice"} inputMode="numeric" value={invoiceTotal} onChange={(e) => setInvoiceTotal(e.target.value.replace(/\D/g, ""))}
-              className={invoiceTotal && invoiceOk() !== "" && invoiceFile ? "border-destructive" : ""} />
-          </label>
-          {invoiceFile && (
-            <>
-              <Input aria-label="Invoice number" placeholder="Invoice no." value={invoiceNo} maxLength={50} onChange={(e) => setInvoiceNo(e.target.value)} className="self-end" />
-              <Input aria-label="Invoice date" type="date" value={invoiceDate} onChange={(e) => setInvoiceDate(e.target.value)} className="self-end" />
-              <Input aria-label="T-number" placeholder="T-number (T + 13 digits)" value={invoiceT} maxLength={16} onChange={(e) => setInvoiceT(e.target.value)} className="self-end" />
-            </>
-          )}
-        </div>
-        <label className="flex items-start gap-2 text-sm">
-          <input type="checkbox" className="mt-0.5 size-5" checked={invoicePartial} onChange={(e) => setInvoicePartial(e.target.checked)} />
-          <span><strong>This invoice also has phones for other shops</strong> (e.g. the office bought them and only some came here). Then the phones here can add up to less than the invoice total.</span>
-        </label>
-        {invoiceTotal !== "" && (() => {
-          const entered = bulk ? rows.reduce((a, r) => a + (Number(r.purchase_price) || 0), 0) : Number(purchase) || 0;
-          const n = bulk ? rows.filter((r) => r.imei || r.model_id).length : 1;
-          if (invoicePartial) return entered <= Number(invoiceTotal)
-            ? <p className="text-xs font-semibold text-emerald-700">✓ {n} phone{n > 1 ? "s" : ""} here ¥{entered.toLocaleString("ja-JP")} of the invoice ¥{Number(invoiceTotal).toLocaleString("ja-JP")} (the rest went to other shops)</p>
-            : <p className="text-xs font-semibold text-destructive">The phones here (¥{entered.toLocaleString("ja-JP")}) cost more than the whole invoice (¥{Number(invoiceTotal).toLocaleString("ja-JP")})</p>;
-          return Number(invoiceTotal) === entered
-            ? <p className="text-xs font-semibold text-emerald-700">✓ Invoice total matches the purchase price{bulk ? "s" : ""} (¥{entered.toLocaleString("ja-JP")})</p>
-            : <p className="text-xs font-semibold text-destructive">Purchase price does not match the invoice (entered{bulk ? " total" : ""} ¥{entered.toLocaleString("ja-JP")})</p>;
+        <Input ref={invoiceInput} id="invoice-file" type="file" accept="application/pdf,image/*" onChange={(e) => pickInvoice(e.target.files?.[0] ?? null)} />
+        <p className="text-xs text-muted-foreground">Just add the invoice. The app reads the prices on it and checks that every purchase price is on the invoice.</p>
+        {invoiceScan.state === "reading" && <p className="text-sm font-medium">Reading the prices on the invoice…</p>}
+        {invoiceScan.state === "fail" && <p className="text-sm font-semibold text-destructive">Could not read the prices. Take a clearer photo (whole invoice, flat, good light) or use the PDF.</p>}
+        {invoiceScan.state === "ok" && invoiceScan.prices && (() => {
+          const { prices, ok } = invoiceMatch(); const filled = prices.filter((p) => p > 0).length;
+          const shown = invoiceScan.prices.items.length ? invoiceScan.prices.items : [...new Set(invoiceScan.prices.amounts)];
+          return (
+            <div className="space-y-1 text-sm">
+              <p className="text-xs text-muted-foreground">Prices on the invoice: {yenList(shown)}</p>
+              {filled === 0 ? null : ok.every(Boolean)
+                ? <p className="font-semibold text-emerald-700">✓ Purchase price{prices.length > 1 ? "s match" : " matches"} the invoice</p>
+                : <p className="font-semibold text-destructive">✗ {invoiceOk()}</p>}
+            </div>
+          );
         })()}
         {bulk && invoiceFile && <p className="text-xs text-muted-foreground">This invoice will be linked to every product in this batch.</p>}
-        {!bulk && <p className="text-xs text-muted-foreground">One invoice with several phones? Use Bulk mode — the invoice total must match all the phones together.</p>}
       </div>
     </>
   );

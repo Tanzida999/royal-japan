@@ -6,6 +6,7 @@ import { categoriesQuery, db, PHONE_COLORS, PHONE_STORAGE, BATTERY_OPTIONS, BATT
 import { guessFromImei, isValidImei } from "@/lib/imei-scan";
 import { activeSuppliersQuery } from "@/lib/supplier-directory";
 import { compressImage } from "@/lib/product-extras";
+import { readInvoiceText, parseInvoice, matchPrices, yenList, type InvoicePrices } from "@/lib/invoice-ocr";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ColorSelect, OptionSelect } from "@/components/ProductFields";
@@ -37,7 +38,14 @@ export function QuickAddPhone({ imei: firstImei, shopId, onAdded, onCancel }: { 
   const [price, setPrice] = useState("");
   const [supplier, setSupplier] = useState(() => { try { return localStorage.getItem(LAST_SUPPLIER) ?? ""; } catch { return ""; } });
   const [invoice, setInvoice] = useState<File | null>(null);
-  const [invoiceTotal, setInvoiceTotal] = useState("");
+  const [scan, setScan] = useState<{ state: "idle" | "reading" | "ok" | "fail"; prices?: InvoicePrices }>({ state: "idle" });
+  function pickInvoice(f: File | null) {
+    setInvoice(f);
+    if (!f) return setScan({ state: "idle" });
+    setScan({ state: "reading" });
+    readInvoiceText(f).then((t) => { const prices = parseInvoice(t); setScan(prices.amounts.length ? { state: "ok", prices } : { state: "fail" }); }).catch(() => setScan({ state: "fail" }));
+  }
+  const onInvoice = scan.state === "ok" && scan.prices && Number(cost) > 0 ? matchPrices([Number(cost)], scan.prices)[0] : null;
   const [hint, setHint] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -74,8 +82,9 @@ export function QuickAddPhone({ imei: firstImei, shopId, onAdded, onCancel }: { 
     if (!invoice) return setError("Add the supplier invoice (photo or PDF) — it is required");
     if (invoice.size > 10 * 1024 * 1024) return setError("Invoice file is too big (max 10 MB)");
     if (!/^(application\/pdf|image\/)/.test(invoice.type)) return setError("Invoice must be a photo or a PDF");
-    if (!(Number(invoiceTotal) > 0)) return setError("Enter the invoice total (the amount on the supplier invoice)");
-    if (Number(invoiceTotal) !== Number(cost)) return setError(`Purchase price does not match the invoice: invoice ¥${Number(invoiceTotal).toLocaleString("ja-JP")}, entered ¥${Number(cost).toLocaleString("ja-JP")}`);
+    if (scan.state === "reading") return setError("Reading the prices on the invoice… wait a moment");
+    if (scan.state !== "ok") return setError("Could not read the prices on the invoice. Take a clearer photo (whole invoice, flat, good light) or use the PDF.");
+    if (!onInvoice) return setError(`Purchase price does not match the invoice: ¥${Number(cost).toLocaleString("ja-JP")} is not on the invoice`);
     setBusy(true);
     const { data, error: e } = await supabase.rpc("add_product_with_supplier", {
       _shop_id: shopId, _model_id: modelId, _imei: imei, _color: color, _storage: storage, _condition: condition,
@@ -91,7 +100,7 @@ export function QuickAddPhone({ imei: firstImei, shopId, onAdded, onCancel }: { 
       const path = `${me?.id}/${crypto.randomUUID()}.${isPdf ? "pdf" : "jpg"}`;
       const up = await db.storage.from("invoices").upload(path, blob, { contentType: isPdf ? "application/pdf" : "image/jpeg" });
       if (up.error) throw up.error;
-      const r = await db.rpc("add_purchase_invoice", { _shop: shopId, _supplier: supplier, _invoice_no: "", _invoice_date: null, _total: Number(invoiceTotal), _t_number: "", _file_path: path, _file_name: invoice.name, _product_ids: [data.id] });
+      const r = await db.rpc("add_purchase_invoice", { _shop: shopId, _supplier: supplier, _invoice_no: "", _invoice_date: null, _total: Number(cost), _t_number: "", _file_path: path, _file_name: invoice.name, _product_ids: [data.id] });
       if (r.error) throw r.error;
     } catch (x) { problems.push(`Invoice: ${x instanceof Error ? x.message : "upload failed"}`); }
     if (imei2) { const r = await db.rpc("set_product_imei2", { _product_id: data.id, _imei2: imei2 }); if (r.error) problems.push(`IMEI 2: ${r.error.message}`); }
@@ -132,8 +141,12 @@ export function QuickAddPhone({ imei: firstImei, shopId, onAdded, onCancel }: { 
       </div>
       <div className="space-y-1 text-sm"><span>Bought from (supplier)</span><SupplierSelect value={supplier} onChange={setSupplier} /></div>
       <div className="grid gap-2 sm:grid-cols-2">
-        <label className="block space-y-1 text-sm">Supplier invoice — required (photo or PDF)<Input type="file" accept="application/pdf,image/*" onChange={(e) => setInvoice(e.target.files?.[0] ?? null)} /></label>
-        <label className="block space-y-1 text-sm">Price on invoice ¥ — must match purchase price<Input inputMode="numeric" value={invoiceTotal} className={invoiceTotal && invoiceTotal !== cost ? "border-destructive" : ""} onChange={(e) => setInvoiceTotal(e.target.value.replace(/\D/g, ""))} /></label>
+        <label className="block space-y-1 text-sm sm:col-span-2">Supplier invoice — required (photo or PDF)<Input type="file" accept="application/pdf,image/*" onChange={(e) => pickInvoice(e.target.files?.[0] ?? null)} /></label>
+        {scan.state === "reading" && <p className="text-sm sm:col-span-2">Reading the prices on the invoice…</p>}
+        {scan.state === "fail" && <p className="text-sm font-semibold text-destructive sm:col-span-2">Could not read the prices. Take a clearer photo or use the PDF.</p>}
+        {scan.state === "ok" && scan.prices && <p className="text-xs text-muted-foreground sm:col-span-2">Prices on the invoice: {yenList(scan.prices.items.length ? scan.prices.items : [...new Set(scan.prices.amounts)])}</p>}
+        {onInvoice === true && <p className="text-sm font-semibold text-emerald-700 sm:col-span-2">✓ Purchase price matches the invoice</p>}
+        {onInvoice === false && <p className="text-sm font-semibold text-destructive sm:col-span-2">✗ Purchase price does not match the invoice</p>}
       </div>
       {error && <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/5 p-2 text-sm font-semibold text-destructive">{error}</p>}
       <div className="flex gap-2">
