@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Wallet, CreditCard, QrCode, Landmark, Users, Store, Truck, PackageCheck, Plane } from 'lucide-react';
 import { EMS_NUMBER } from '@/lib/product-extras';
+import { readExchangeCredit, clearExchangeCredit } from '@/components/ReturnsRepairs';
 import { useRegister } from '@/lib/register-store';
 import { registerTotals, tenderTotals, type Tender } from '@/lib/register-rules';
 import { registerQuery } from '@/lib/register-data';
@@ -66,6 +67,8 @@ function Payment() {
     totals = registerTotals(lines, cart.discount, privileged, data?.settings?.staff_discount_percent ?? 0);
   } catch (e) { issue = e instanceof Error ? e.message : 'Invalid cart'; }
   const grand = totals.total + shippingFee;
+  // exchange: the returned phone's price was booked as a cash refund; the customer pays only the difference
+  const [exchange, setExchange] = useState(() => readExchangeCredit());
   let tender = { received: 0, change: 0 };
   if (!issue) {
     try { tender = tenderTotals(grand, payments); } catch (e) { issue = e instanceof Error ? e.message : 'Invalid payment'; }
@@ -145,6 +148,7 @@ function Payment() {
       setNote('');
       if (useRegister.getState().shop === shopId && useRegister.getState().owner === me?.id) cart.completed(receiptView(r), r.share_token);
       await Promise.all(['register', 'stock', 'dashboard', 'sales-list', 'receipts', 'find-products', 'stock-check-products', 'shipments'].map((key) => qc.invalidateQueries({ queryKey: [key] })));
+      if (exchange) { clearExchangeCredit(); setExchange(null); }
       await navigate({ to: '/completed' });
     } catch (e) {
       setError(e instanceof Error ? e.message : (e as { message?: string })?.message ?? 'Payment was not saved');
@@ -166,6 +170,13 @@ function Payment() {
           <p className="text-5xl font-semibold">{yen(grand)}</p>
           <p className="text-sm text-muted-foreground">Incl. consumption tax {yen(Math.floor(grand * 10 / 110))} · 10%</p>
         </div>
+        {exchange && (
+          <div className="space-y-1 rounded-xl border-2 border-emerald-600/40 bg-emerald-50 p-3 text-sm dark:bg-emerald-950/30">
+            <p className="font-semibold">Exchange · credit {yen(exchange.credit)} from {exchange.receipt}</p>
+            <p>{grand >= exchange.credit ? <>Customer pays only <strong className="text-base">{yen(grand - exchange.credit)}</strong> more.</> : <>Give the customer <strong className="text-base">{yen(exchange.credit - grand)}</strong> back.</>} Record this sale as <strong>Cash {yen(grand)}</strong> — the credit was already booked as a cash refund, so the drawer stays right.</p>
+            <button type="button" className="text-xs underline" onClick={() => { clearExchangeCredit(); setExchange(null); }}>Not an exchange — remove credit</button>
+          </div>
+        )}
         {customer && <p className="text-sm">Customer: {data?.customers.find((c) => c.id === customer)?.name}</p>}
         <LoggedInStaff me={me} value={staff} onChange={setStaff} />
 

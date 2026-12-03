@@ -14,6 +14,7 @@ import { Receipt, type ReceiptData } from "@/components/Receipt";
 import { salesRowsQuery, todaySales } from "@/lib/sales-history";
 import { db, SHIPMENT_STATUSES } from "@/lib/catalog";
 import { TrackButton } from "@/components/TrackingEditor";
+import { ReturnSaleBox, type ReturnableSale } from "@/components/ReturnsRepairs";
 
 export const Route = createFileRoute("/_authenticated/sales")({
   head: () => pageMeta("Sales History — Mobile Shop Manager", "Review shop sales and reprint complete customer receipts."),
@@ -26,6 +27,7 @@ type SaleRow = {
   receipt_no: string;
   product_id: string;
   sale_price: number;
+  returned_at?: string | null;
   customer_name: string | null;
   payment: string;
   shop_id: string;
@@ -67,6 +69,7 @@ function Sales() {
   const [format, setFormat] = useState<"thermal" | "a4">("thermal");
   const [reprintError, setReprintError] = useState("");
   const [channel, setChannel] = useState("");
+  const [returning, setReturning] = useState<ReturnableSale | null>(null);
   const { data: shipments = {} } = useQuery({
     queryKey: ["shipments", "by-receipt"],
     queryFn: async () => {
@@ -162,8 +165,9 @@ function Sales() {
     );
   }
 
-  const total = filtered.reduce((a, r) => a + r.sale_price, 0);
-  const profit = filtered.filter(r => r.product_id).reduce((a, r) => a + r.sale_price - (costs[r.product_id] ?? 0), 0);
+  const counted = filtered.filter((r) => !r.returned_at);
+  const total = counted.reduce((a, r) => a + r.sale_price, 0);
+  const profit = counted.filter(r => r.product_id).reduce((a, r) => a + r.sale_price - (costs[r.product_id] ?? 0), 0);
 
   return (
     <div className="space-y-4">
@@ -186,6 +190,7 @@ function Sales() {
 
       </div>
       <p className="text-sm text-muted-foreground">Today: <span className="font-semibold text-foreground">{today.count} sales · {today.phones} phones · {yen(today.amount)}</span></p>
+      {returning && <ReturnSaleBox sale={returning} shopId={currentShop || ""} onClose={() => setReturning(null)} />}
       {salesError && <p role="alert" className="text-destructive">Could not load sales history</p>}
       {reprintError && <p role="alert" className="text-destructive">{reprintError}</p>}
       <div className="text-sm text-muted-foreground">
@@ -239,8 +244,8 @@ function Sales() {
                       );
                     })()}
                   </td>
-                  <td className="p-2 text-right">{yen(r.sale_price)}</td>
-                  {isOwner && <td className="p-2 text-right">{costs[r.product_id] != null ? yen(r.sale_price - (costs[r.product_id] ?? 0)) : "—"}</td>}
+                  <td className="p-2 text-right">{r.returned_at ? <><s className="text-muted-foreground">{yen(r.sale_price)}</s><div className="text-xs font-semibold text-amber-700">Returned {jstDate(r.returned_at)}</div></> : yen(r.sale_price)}</td>
+                  {isOwner && <td className="p-2 text-right">{r.returned_at ? "—" : costs[r.product_id] != null ? yen(r.sale_price - (costs[r.product_id] ?? 0)) : "—"}</td>}
                   <td className="p-2">
                     <Button
                       size="sm"
@@ -259,6 +264,9 @@ function Sales() {
                     >
                       Reprint receipt
                     </Button>
+                    {r.product_id && !r.returned_at && (
+                      <Button size="sm" variant="outline" className="mt-1 block" onClick={() => { setReturning({ id: r.id, receipt_no: r.receipt_no, sale_price: r.sale_price, payment: r.payment, product_id: r.product_id, item: `${p?.models?.brand ?? ""} ${p?.models?.model ?? ""} ${p?.storage ?? ""}`.trim() }); window.scrollTo({ top: 0, behavior: "smooth" }); }}>Return / Exchange</Button>
+                    )}
                   </td>
                 </tr>
               );

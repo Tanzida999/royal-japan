@@ -12,6 +12,7 @@ import { jstDate, meQuery, PRODUCT_SELECT, shopsQuery, shopLabelCode, yen, type 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PrintLabel, type LabelData, printLabels } from "@/components/PrintLabel";
+import { RepairBox } from "@/components/ReturnsRepairs";
 
 export const Route = createFileRoute("/_authenticated/stock")({
   head: () => pageMeta("Stock — Mobile Shop Manager", "View available and in-transit phone inventory at the current shop."),
@@ -33,7 +34,7 @@ function Stock() {
       const { data, error } = await supabase
         .from("products")
         .select(PRODUCT_SELECT)
-        .in("status", ["in_stock", "in_transit"])
+        .in("status", ["in_stock", "in_transit", "in_repair"])
         .order("created_at", { ascending: false });
       if (error) throw error;
       return data as unknown as ProductRow[];
@@ -80,6 +81,8 @@ function Stock() {
   );
   const filtered = matches.filter((r) => r.status === "in_stock");
   const transit = matches.filter((r) => r.status === "in_transit");
+  const repair = matches.filter((r) => r.status === "in_repair");
+  const canActOn = (r: ProductRow) => isOwner || Boolean(me?.manager) || (me?.shop_id != null && me.shop_id === r.current_shop_id);
 
   if (label) {
     return (
@@ -161,6 +164,25 @@ function Stock() {
           </tbody>
         </table>
       </div>
+      {repair.length > 0 && (
+        <div className="overflow-x-auto rounded-xl border-2 border-amber-500/40 bg-card">
+          <div className="border-b bg-amber-50 p-2 text-sm font-semibold text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">In repair ({repair.length}) — cannot be sold until "Repair done"</div>
+          <table className="w-full text-sm">
+            <tbody>
+              {repair.map((r) => (
+                <tr key={r.id} className="border-t align-top">
+                  <td className="p-2 font-mono"><Link to="/product/$id" params={{ id: r.id }} className="text-primary underline-offset-2 hover:underline">{r.product_code}</Link><div className="text-xs text-muted-foreground">{r.imei}</div></td>
+                  <td className="p-2">{r.models?.brand} {r.models?.model} {r.storage}<div className="text-xs font-semibold text-amber-800 dark:text-amber-300">{(r as ProductRow & { repair_reason?: string | null }).repair_reason ?? ""}</div></td>
+                  <td className="p-2">{r.shops?.name}</td>
+                  <td className="p-2 text-right">{yen(r.selling_price)}</td>
+                  {isOwner && <td className="p-2 text-right">{costs[r.id] != null ? yen(costs[r.id]) : "—"}</td>}
+                  <td className="p-2"><RepairBox productId={r.id} status={r.status} reason={(r as ProductRow & { repair_reason?: string | null }).repair_reason} price={r.selling_price} canAct={canActOn(r)} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
       {transit.length > 0 && (
         <div className="overflow-x-auto rounded-xl border bg-card">
           <div className="border-b bg-muted p-2 text-sm font-semibold">In transit ({transit.length}) — cannot be sold</div>

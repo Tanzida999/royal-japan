@@ -10,6 +10,7 @@ import { ProductHistory } from "@/components/ProductHistory";
 import { ProductPhotos } from "@/components/ProductPhotos";
 import { PhoneTimeline } from "@/components/PhoneTimeline";
 import { BookingBox } from "@/components/BookingBox";
+import { RepairBox } from "@/components/ReturnsRepairs";
 import { PhotoPicker, type PickedPhoto } from "@/components/PhotoPicker";
 import { TrackButton, TrackingEditor } from "@/components/TrackingEditor";
 import { Button } from "@/components/ui/button";
@@ -92,7 +93,9 @@ function ProductDetail() {
             <Button size="sm" variant="outline" onClick={() => void openInvoice()}>Open invoice</Button>
           </div>
         )}
-        <p className="text-sm">Status: <span className="font-semibold">{p.status}</span> · At {p.shops?.name} · Added {jstDate(p.created_at)}</p>
+        <p className="text-sm">Status: <span className="font-semibold">{p.status === "in_repair" ? "In repair" : p.status.replace("_", " ")}</span> · At {p.shops?.name} · Added {jstDate(p.created_at)}</p>
+        {p.status === "in_repair" && <p className="text-sm font-semibold text-amber-800 dark:text-amber-300">Repair: {(p as ProductRow & { repair_reason?: string | null }).repair_reason ?? "—"}</p>}
+        <div className="mt-2"><RepairBox productId={p.id} status={p.status} reason={(p as ProductRow & { repair_reason?: string | null }).repair_reason} price={p.selling_price} canAct={privileged || (me?.shop_id != null && me.shop_id === p.current_shop_id)} /></div>
         {(privileged || (canEdit && p.status === "in_stock")) && (
           <Button className="mt-3" variant="outline" onClick={() => setEditing(true)}>Edit details</Button>
         )}

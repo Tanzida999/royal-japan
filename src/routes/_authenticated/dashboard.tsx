@@ -35,7 +35,7 @@ function Dashboard() {
     queryKey: ["dashboard"],
     queryFn: async () => {
       const [sales, products, costs, transfers, otherSales] = await Promise.all([
-        supabase.from("sales").select("receipt_no, product_id, sale_price, shop_id, created_at"),
+        supabase.from("sales").select("receipt_no, product_id, sale_price, shop_id, created_at, returned_at").is("returned_at", null),
         supabase.from("products").select("id, product_code, shop_id, current_shop_id, status, created_at, storage, carrier, tracking_number, models(brand, model)"),
         supabase.from("product_costs").select("product_id, purchase_price"),
         supabase.from("transfers").select("product_id, from_shop_id, to_shop_id, status, accepted_at, reject_reason"),
