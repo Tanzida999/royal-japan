@@ -15,6 +15,7 @@ import { salesRowsQuery, todaySales } from "@/lib/sales-history";
 import { db, SHIPMENT_STATUSES } from "@/lib/catalog";
 import { TrackButton } from "@/components/TrackingEditor";
 import { ReturnSaleBox, type ReturnableSale } from "@/components/ReturnsRepairs";
+import { CameraScan } from "@/components/CameraScan";
 
 export const Route = createFileRoute("/_authenticated/sales")({
   head: () => pageMeta("Sales History — Mobile Shop Manager", "Review shop sales and reprint complete customer receipts."),
@@ -70,6 +71,10 @@ function Sales() {
   const [reprintError, setReprintError] = useState("");
   const [channel, setChannel] = useState("");
   const [returning, setReturning] = useState<ReturnableSale | null>(null);
+  const [finding, setFinding] = useState(false);
+  const [findCode, setFindCode] = useState("");
+  const [findMsg, setFindMsg] = useState("");
+  const [choices, setChoices] = useState<SaleRow[]>([]);
   const { data: shipments = {} } = useQuery({
     queryKey: ["shipments", "by-receipt"],
     queryFn: async () => {
@@ -120,6 +125,24 @@ function Sales() {
       .toLowerCase()
       .includes(q);
   });
+
+  function pickSale(r: SaleRow) {
+    const p = r.products;
+    setChoices([]);
+    setReturning({ id: r.id, receipt_no: r.receipt_no, sale_price: r.sale_price, payment: r.payment, product_id: r.product_id, item: `${p?.models?.brand ?? ""} ${p?.models?.model ?? ""} ${p?.storage ?? ""}`.trim() });
+  }
+  function findSale(raw: string) {
+    const code = raw.trim().toUpperCase().replace(/\s/g, "");
+    setChoices([]); setFindMsg("");
+    if (code.length < 3) return setFindMsg("Scan or type the IMEI, product code or receipt number");
+    const phones = rows.filter((r) => r.product_id);
+    const hits = phones.filter((r) => [r.receipt_no, r.products?.product_code, r.products?.imei].some((x) => (x ?? "").toUpperCase() === code));
+    const active = hits.filter((r) => !r.returned_at);
+    if (!hits.length) return setFindMsg("No phone sale found for this code" + (shop ? " in this shop. Try All shops or check the number." : "."));
+    if (!active.length) return setFindMsg("This sale was already returned.");
+    if (active.length === 1) return pickSale(active[0]!);
+    setChoices(active);
+  }
 
   if (receipt) {
     return (
@@ -173,6 +196,7 @@ function Sales() {
     <div className="space-y-4">
       <div className="page-toolbar">
         <h1 className="mr-auto text-2xl font-bold">Sales History ({filtered.length})</h1>
+        <Button variant={finding || returning ? "default" : "outline"} onClick={() => { setFinding((v) => !v); setReturning(null); setChoices([]); setFindMsg(""); setFindCode(""); }}>↩ Return / Exchange</Button>
         <Input className="w-full sm:w-56" placeholder="Search receipt, IMEI, customer…" value={search} onChange={(e) => setSearch(e.target.value)} />
         <Input type="date" className="w-full sm:w-40" value={from} onChange={(e) => setFrom(e.target.value)} aria-label="From date" />
         <select className="field w-full sm:w-40" aria-label="Sale type" value={channel} onChange={(e) => setChannel(e.target.value)}>
@@ -190,7 +214,29 @@ function Sales() {
 
       </div>
       <p className="text-sm text-muted-foreground">Today: <span className="font-semibold text-foreground">{today.count} sales · {today.phones} phones · {yen(today.amount)}</span></p>
-      {returning && <ReturnSaleBox sale={returning} shopId={currentShop || ""} onClose={() => setReturning(null)} />}
+      {finding && !returning && (
+        <div className="space-y-3 rounded-xl border-2 border-primary/30 bg-card p-4">
+          <p className="font-semibold">Return / exchange — find the sold phone</p>
+          <p className="text-sm text-muted-foreground">Scan the phone's IMEI or label, or type the IMEI, product code or receipt number (e.g. R-0057).</p>
+          <form className="flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); findSale(findCode); }}>
+            <Input autoFocus className="min-w-0 flex-1 font-mono" placeholder="IMEI / P-code / R-0057" value={findCode} onChange={(e) => { setFindCode(e.target.value); setFindMsg(""); }} />
+            <Button type="submit">Find</Button>
+            <CameraScan label="Scan" title="Scan the returned phone" onScan={(c) => { setFindCode(c); findSale(c); }} />
+          </form>
+          {findMsg && <p role="alert" className="text-sm font-semibold text-destructive">{findMsg}</p>}
+          {choices.length > 1 && (
+            <div className="space-y-1">
+              <p className="text-sm font-medium">This receipt has {choices.length} phones. Which one is coming back?</p>
+              {choices.map((r) => (
+                <button key={r.id} type="button" onClick={() => pickSale(r)} className="block w-full rounded-lg border p-2 text-left text-sm hover:border-primary">
+                  {r.products?.models?.brand} {r.products?.models?.model} {r.products?.storage} · <span className="font-mono text-xs">{r.products?.imei}</span> · {yen(r.sale_price)}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+      {returning && <ReturnSaleBox sale={returning} shopId={currentShop || ""} onClose={() => { setReturning(null); setFinding(false); }} />}
       {salesError && <p role="alert" className="text-destructive">Could not load sales history</p>}
       {reprintError && <p role="alert" className="text-destructive">{reprintError}</p>}
       <div className="text-sm text-muted-foreground">
@@ -264,9 +310,6 @@ function Sales() {
                     >
                       Reprint receipt
                     </Button>
-                    {r.product_id && !r.returned_at && (
-                      <Button size="sm" variant="outline" className="mt-1 block" onClick={() => { setReturning({ id: r.id, receipt_no: r.receipt_no, sale_price: r.sale_price, payment: r.payment, product_id: r.product_id, item: `${p?.models?.brand ?? ""} ${p?.models?.model ?? ""} ${p?.storage ?? ""}`.trim() }); window.scrollTo({ top: 0, behavior: "smooth" }); }}>Return / Exchange</Button>
-                    )}
                   </td>
                 </tr>
               );
