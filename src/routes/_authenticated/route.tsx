@@ -5,7 +5,7 @@ import { meQuery } from "@/lib/app";
 import { logEvent, shouldEndSession } from "@/lib/audit";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { ChevronDown, Menu, Smartphone, ShoppingCart, X } from "lucide-react";
+import { Boxes, ChevronDown, House, Menu, PackagePlus, Smartphone, ShoppingCart, X } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { ShopSelect } from "@/components/ShopSelect";
 import { AttendanceTracker } from "@/components/AttendanceTracker";
@@ -31,6 +31,30 @@ function Layout() {
   const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => { setMenuOpen(false); }, [pathname]);
+  // phones show tables as cards: give every cell the name of its column (read by styles.css)
+  useEffect(() => {
+    const main = document.querySelector("main");
+    if (!main) return;
+    let raf = 0;
+    const label = () => {
+      main.querySelectorAll("table:not(.keep-table)").forEach((t) => {
+        const heads = [...t.querySelectorAll("thead th")].map((th) => (th.textContent ?? "").trim());
+        t.querySelectorAll("tbody tr").forEach((tr) => {
+          let i = 0;
+          for (const td of [...tr.children]) {
+            const span = Number(td.getAttribute("colspan") || 1);
+            const l = span > 1 ? "" : heads[i] ?? "";
+            if (td.getAttribute("data-label") !== l) td.setAttribute("data-label", l);
+            i += span;
+          }
+        });
+      });
+    };
+    label();
+    const mo = new MutationObserver(() => { cancelAnimationFrame(raf); raf = requestAnimationFrame(label); });
+    mo.observe(main, { childList: true, subtree: true, characterData: true });
+    return () => { mo.disconnect(); cancelAnimationFrame(raf); };
+  }, []);
 
   useEffect(() => {
     if (!me?.disabled) return;
@@ -84,7 +108,6 @@ function Layout() {
             <Link to="/home" className="flex shrink-0 items-center gap-2 font-bold text-primary" aria-label="Royal Japan Home">
               <Smartphone className="size-6 shrink-0" aria-hidden="true" />
               <span className="hidden sm:inline">Royal Japan</span>
-              <span className="sm:hidden">Royal<br />Japan</span>
             </Link>
             <div className="min-w-0 flex-1 sm:max-w-64">
               <ShopSelect className="field min-w-0 truncate" />
@@ -92,16 +115,29 @@ function Layout() {
           </div>
           <div className="flex shrink-0 items-center gap-2 text-sm sm:gap-4">
             <AttendanceTracker />
-            <Link to="/account" className="min-w-0 max-w-20 sm:max-w-48 hover:underline">
+            <Link to="/account" className="hidden min-w-0 max-w-48 hover:underline sm:block">
               <span className="block truncate font-medium">{me?.name}</span>
               <span className="block text-xs capitalize text-muted-foreground">{me?.manager ? "manager" : me?.role}</span>
             </Link>
-            <Button size="sm" variant="outline" onClick={signOut}>Logout</Button>
+            <Link to="/account" aria-label="My account" className="grid size-9 place-items-center rounded-full bg-primary/10 text-sm font-semibold text-primary sm:hidden">{(me?.name ?? "?").trim().charAt(0).toUpperCase()}</Link>
+            <Button size="sm" variant="outline" className="hidden sm:inline-flex" onClick={signOut}>Logout</Button>
           </div>
         </div>
         <div className="border-t">
           <div className="app-container flex items-center gap-1 py-1.5">
-            <nav aria-label="Main navigation" className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
+            {/* phones: five big tabs */}
+            <nav aria-label="Main navigation" className="grid flex-1 grid-cols-5 gap-1 sm:hidden">
+              {([["/home", "Home", House], ["/sell", "Sale", ShoppingCart], ["/stock", "Stock", Boxes], ["/add", "Add", PackagePlus]] as const).map(([to, label, Icon]) => (
+                <Link key={to} to={to} className={`flex flex-col items-center gap-0.5 rounded-lg py-1.5 text-[11px] font-medium ${isActive(to) ? "bg-primary text-primary-foreground" : to === "/sell" ? "text-primary" : "text-muted-foreground"}`}>
+                  <Icon className="size-5" aria-hidden="true" />{label}
+                </Link>
+              ))}
+              <button type="button" aria-expanded={menuOpen} aria-controls="app-navigation" onClick={() => setMenuOpen(!menuOpen)}
+                className={`flex flex-col items-center gap-0.5 rounded-lg py-1.5 text-[11px] font-medium ${menuOpen ? "bg-muted text-foreground" : "text-muted-foreground"}`}>
+                {menuOpen ? <X className="size-5" /> : <Menu className="size-5" />}More
+              </button>
+            </nav>
+            <nav aria-label="Main navigation" className="hidden min-w-0 flex-1 items-center gap-1 overflow-x-auto sm:flex">
               {quick.map((l) => (
                 <Link key={l.to} to={l.to}
                   className={`flex h-9 shrink-0 items-center gap-1.5 rounded-lg px-3 text-sm font-medium transition-colors ${l.to === "/sell"
@@ -129,7 +165,7 @@ function Layout() {
                 );
               })}
             </nav>
-            <Button variant="ghost" className="h-9 shrink-0 lg:hidden" aria-label={menuOpen ? "Close menu" : "Open menu"} aria-expanded={menuOpen} aria-controls="app-navigation" onClick={() => setMenuOpen(!menuOpen)}>
+            <Button variant="ghost" className="hidden h-9 shrink-0 sm:inline-flex lg:hidden" aria-label={menuOpen ? "Close menu" : "Open menu"} aria-expanded={menuOpen} aria-controls="app-navigation" onClick={() => setMenuOpen(!menuOpen)}>
               {menuOpen ? <X /> : <Menu />}<span>More</span>
             </Button>
           </div>
@@ -145,11 +181,12 @@ function Layout() {
                   </div>
                 </div>
               ))}
+              <Button variant="outline" className="sm:hidden" onClick={signOut}>Logout</Button>
             </div>
           )}
         </div>
       </header>
-      <main className="app-container min-w-0 py-6">
+      <main className="app-container min-w-0 py-4 sm:py-6">
         <Outlet />
       </main>
     </div>

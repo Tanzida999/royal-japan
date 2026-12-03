@@ -108,3 +108,8 @@
 ## Navigation + payment layout (2026-12-03, owner: "looks clumsy")
 - Top menu: quick links (Home, New Sale, Stock, Add Product) + dropdown groups Sales / Stock / Team / Admin (desktop); "More" opens the same groups on phones. Groups built in `_authenticated/route.tsx`.
 - Payment, Online / post: 1) tracking number (+ camera scan) with carrier chips JP Post / Yamato / Sagawa / Other, auto from `guessCarrier`, 2) "Sold on" platform chips, 3) COD / Paid already with fee chips, 4) Recipient (collapsed; 〒 postal code fills the address from jp-postal-code-api.ttskch.com). With COD the payment-method grid is hidden ("¥X on delivery").
+
+## Phones (most users)
+- styles.css phone block (≤639px): one-column grids can't overflow (`.grid` without unprefixed grid-cols → minmax(0,1fr)); inputs 16px (no iOS zoom); `main` never scrolls sideways; every `main table` becomes cards (thead hidden, each td shows `data-label`), except `table.keep-table` (bulk Add Product). The layout (`_authenticated/route.tsx`) fills `data-label` from the header cells with a MutationObserver.
+- Phone header: icon logo, shop picker, initial → My account; nav = 5 tabs (Home, Sale, Stock, Add, More); More opens the grouped menu + Logout.
+- Audit trick: open the app in a tab, replace the page with 390px iframes of each route (same origin, logged in) and measure scrollWidth / elements wider than the screen.

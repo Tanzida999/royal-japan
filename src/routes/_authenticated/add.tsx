@@ -818,7 +818,7 @@ function AddProduct() {
         <div className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-2">{shared}</div>
           <div className="overflow-x-auto rounded-lg border">
-            <table className="w-full text-sm">
+            <table className="keep-table w-full text-sm">
               <thead className="bg-muted text-left">
                 <tr>
                   <th className="p-2">#</th>
