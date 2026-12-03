@@ -319,7 +319,6 @@ function AddProduct() {
     const twin = r?.imei ? rows.findIndex((o, k) => k !== i && o.imei2 === r.imei) : -1;
     if (twin >= 0) return `Same phone as row ${twin + 1} (this IMEI is its IMEI 2) — remove this row`;
     if (st !== "OK") return st;
-    if (invoiceScan.state === "ok" && !invoiceMatch().ok[i]) return "Purchase price does not match the invoice";
     if (r && modelKind(r.model_id) === "phone") {
       if (!r.battery) return "Pick battery health (from the phone)";
       if (!v && !r.oneImei) return "Add IMEI 2 from *#06# (or tick 1 IMEI)";
@@ -372,14 +371,18 @@ function AddProduct() {
     return { prices, ok: invoiceScan.state === "ok" && invoiceScan.prices ? matchPrices(prices, invoiceScan.prices) : prices.map(() => false) };
   }
 
+  /** The invoice is optional. If one is added, only its file is checked here; the price check is shown as a hint. */
   function invoiceOk() {
-    if (!invoiceFile) return "Add the supplier invoice (photo or PDF) — it is required";
+    if (!invoiceFile) return "";
     if (invoiceFile.size > 10 * 1024 * 1024) return "Invoice file is too big (max 10 MB)";
     if (!/^(application\/pdf|image\/)/.test(invoiceFile.type)) return "Invoice must be a PDF or a photo";
-    if (invoiceScan.state === "reading") return "Reading the prices on the invoice… wait a moment";
-    if (invoiceScan.state !== "ok") return `Could not read the prices on the invoice. Take a clearer photo (whole invoice, flat, good light) or use the PDF. ${invoiceScan.msg ?? ""}`.trim();
+    return "";
+  }
+
+  function invoiceMismatch() {
+    if (invoiceScan.state !== "ok") return "";
     const { prices, ok } = invoiceMatch();
-    const bad = prices.map((p, i) => ({ p, i })).filter((x) => !ok[x.i]);
+    const bad = prices.map((p, i) => ({ p, i })).filter((x) => x.p > 0 && !ok[x.i]);
     if (!bad.length) return "";
     return bulk
       ? `Purchase price does not match the invoice: ${bad.map((x) => `row ${x.i + 1} ¥${x.p.toLocaleString("ja-JP")}`).join(", ")}`
@@ -614,11 +617,11 @@ function AddProduct() {
         <TrackingFields noEms carrier={carrier} number={tracking} onCarrier={setCarrier} onNumber={setTracking} />
       </Field>
       <div className="space-y-2 rounded-md border p-3 sm:col-span-2">
-        <Label htmlFor="invoice-file">Supplier invoice — required (photo or PDF)</Label>
+        <Label htmlFor="invoice-file">Supplier invoice (optional — photo or PDF)</Label>
         <Input ref={invoiceInput} id="invoice-file" type="file" accept="application/pdf,image/*" onChange={(e) => pickInvoice(e.target.files?.[0] ?? null)} />
-        <p className="text-xs text-muted-foreground">Just add the invoice. The app reads the prices on it and checks that every purchase price is on the invoice.</p>
+        <p className="text-xs text-muted-foreground">Optional. If you add it, the app reads the prices on it and shows whether the purchase prices are on the invoice.</p>
         {invoiceScan.state === "reading" && <p className="text-sm font-medium">Reading the prices on the invoice…</p>}
-        {invoiceScan.state === "fail" && <p className="text-sm font-semibold text-destructive">Could not read the prices. Take a clearer photo (whole invoice, flat, good light) or use the PDF.</p>}
+        {invoiceScan.state === "fail" && <p className="text-sm text-amber-700">Could not read the prices on this invoice. It will still be saved with the phones.</p>}
         {invoiceScan.state === "ok" && invoiceScan.prices && (() => {
           const { prices, ok } = invoiceMatch(); const filled = prices.filter((p) => p > 0).length;
           const shown = invoiceScan.prices.items.length ? invoiceScan.prices.items : [...new Set(invoiceScan.prices.amounts)];
@@ -627,7 +630,7 @@ function AddProduct() {
               <p className="text-xs text-muted-foreground">Prices on the invoice: {yenList(shown)}</p>
               {filled === 0 ? null : ok.every(Boolean)
                 ? <p className="font-semibold text-emerald-700">✓ Purchase price{prices.length > 1 ? "s match" : " matches"} the invoice</p>
-                : <p className="font-semibold text-destructive">✗ {invoiceOk()}</p>}
+                : <p className="font-semibold text-amber-700">⚠ {invoiceMismatch()} (you can still save)</p>}
             </div>
           );
         })()}
