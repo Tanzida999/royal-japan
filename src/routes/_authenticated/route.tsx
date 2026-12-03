@@ -55,6 +55,7 @@ function Layout() {
     { to: "/add", label: "Add Product" },
     { to: "/stock", label: "Stock" },
     { to: "/sales", label: "Sales History" },
+    { to: "/returns", label: "Returns" },
     { to: "/shipments", label: "Shipments" },
     { to: "/web-requests", label: "Website Requests" },
     { to: "/customers", label: "Customers" },

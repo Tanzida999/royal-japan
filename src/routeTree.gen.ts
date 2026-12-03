@@ -23,6 +23,7 @@ import { Route as AuthenticatedDashboardRouteImport } from './routes/_authentica
 import { Route as AuthenticatedFindRouteImport } from './routes/_authenticated/find'
 import { Route as AuthenticatedDoubleEntriesRouteImport } from './routes/_authenticated/double-entries'
 import { Route as AuthenticatedAttendanceReportRouteImport } from './routes/_authenticated/attendance-report'
+import { Route as AuthenticatedReturnsRouteImport } from './routes/_authenticated/returns'
 import { Route as AuthenticatedAttendanceRouteImport } from './routes/_authenticated/attendance'
 import { Route as AuthenticatedHomeRouteImport } from './routes/_authenticated/home'
 import { Route as AuthenticatedPaymentRouteImport } from './routes/_authenticated/payment'
@@ -111,6 +112,11 @@ const AuthenticatedDoubleEntriesRoute = AuthenticatedDoubleEntriesRouteImport.up
 const AuthenticatedAttendanceReportRoute = AuthenticatedAttendanceReportRouteImport.update({
   id: '/attendance-report',
   path: '/attendance-report',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedReturnsRoute = AuthenticatedReturnsRouteImport.update({
+  id: '/returns',
+  path: '/returns',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const AuthenticatedAttendanceRoute = AuthenticatedAttendanceRouteImport.update({
@@ -231,6 +237,7 @@ export interface FileRoutesByFullPath {
   '/find': typeof AuthenticatedFindRoute
   '/double-entries': typeof AuthenticatedDoubleEntriesRoute
   '/attendance-report': typeof AuthenticatedAttendanceReportRoute
+  '/returns': typeof AuthenticatedReturnsRoute
   '/attendance': typeof AuthenticatedAttendanceRoute
   '/home': typeof AuthenticatedHomeRoute
   '/payment': typeof AuthenticatedPaymentRoute
@@ -266,6 +273,7 @@ export interface FileRoutesByTo {
   '/find': typeof AuthenticatedFindRoute
   '/double-entries': typeof AuthenticatedDoubleEntriesRoute
   '/attendance-report': typeof AuthenticatedAttendanceReportRoute
+  '/returns': typeof AuthenticatedReturnsRoute
   '/attendance': typeof AuthenticatedAttendanceRoute
   '/home': typeof AuthenticatedHomeRoute
   '/payment': typeof AuthenticatedPaymentRoute
@@ -303,6 +311,7 @@ export interface FileRoutesById {
   '/_authenticated/find': typeof AuthenticatedFindRoute
   '/_authenticated/double-entries': typeof AuthenticatedDoubleEntriesRoute
   '/_authenticated/attendance-report': typeof AuthenticatedAttendanceReportRoute
+  '/_authenticated/returns': typeof AuthenticatedReturnsRoute
   '/_authenticated/attendance': typeof AuthenticatedAttendanceRoute
   '/_authenticated/home': typeof AuthenticatedHomeRoute
   '/_authenticated/payment': typeof AuthenticatedPaymentRoute
@@ -340,6 +349,7 @@ export interface FileRouteTypes {
     | '/find'
     | '/double-entries'
     | '/attendance-report'
+    | '/returns'
     | '/attendance'
     | '/home'
     | '/payment'
@@ -375,6 +385,7 @@ export interface FileRouteTypes {
     | '/find'
     | '/double-entries'
     | '/attendance-report'
+    | '/returns'
     | '/attendance'
     | '/home'
     | '/payment'
@@ -411,6 +422,7 @@ export interface FileRouteTypes {
     | '/_authenticated/find'
     | '/_authenticated/double-entries'
     | '/_authenticated/attendance-report'
+    | '/_authenticated/returns'
     | '/_authenticated/attendance'
     | '/_authenticated/home'
     | '/_authenticated/payment'
@@ -540,6 +552,13 @@ declare module '@tanstack/react-router' {
       path: '/attendance-report'
       fullPath: '/attendance-report'
       preLoaderRoute: typeof AuthenticatedAttendanceReportRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/returns': {
+      id: '/_authenticated/returns'
+      path: '/returns'
+      fullPath: '/returns'
+      preLoaderRoute: typeof AuthenticatedReturnsRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/attendance': {
@@ -710,6 +729,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedFindRoute: typeof AuthenticatedFindRoute
   AuthenticatedDoubleEntriesRoute: typeof AuthenticatedDoubleEntriesRoute
   AuthenticatedAttendanceReportRoute: typeof AuthenticatedAttendanceReportRoute
+  AuthenticatedReturnsRoute: typeof AuthenticatedReturnsRoute
   AuthenticatedAttendanceRoute: typeof AuthenticatedAttendanceRoute
   AuthenticatedHomeRoute: typeof AuthenticatedHomeRoute
   AuthenticatedPaymentRoute: typeof AuthenticatedPaymentRoute
@@ -740,6 +760,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedFindRoute: AuthenticatedFindRoute,
   AuthenticatedDoubleEntriesRoute: AuthenticatedDoubleEntriesRoute,
   AuthenticatedAttendanceReportRoute: AuthenticatedAttendanceReportRoute,
+  AuthenticatedReturnsRoute: AuthenticatedReturnsRoute,
   AuthenticatedAttendanceRoute: AuthenticatedAttendanceRoute,
   AuthenticatedHomeRoute: AuthenticatedHomeRoute,
   AuthenticatedPaymentRoute: AuthenticatedPaymentRoute,

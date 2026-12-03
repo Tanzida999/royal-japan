@@ -97,3 +97,7 @@
 
 ## Staff: Set password (owner)
 - Staff page row button "Set password" → owner types a temporary password → `setStaffPassword` (server fn, owner only, admin.updateUserById password + email_confirm; logs `password_set_by_owner`, never the password). For when reset emails fail: each new reset invalidates older links, links expire after 1 hour, and a disabled (banned) account's link gives "User is banned".
+
+## Returns report + Stock Check (2026-12-03)
+- `/returns` (menu "Returns", everyone; staff see their shop): month picker, cards (returned phones, value of returned sales, money given back by method, tracking), where each returned phone is now (in repair / repaired in stock / sold again with receipt), CSV. RPC `returns_report(_from, _to)` (migration 20261203100000); `tracked` = phone exists, old sale marked returned, phone status known (sold only with a newer sale). Sales History shows "Returned: N (¥) — not in the total" linking there. Route added by hand to routeTree.gen.ts.
+- Stock Check: before "Finish count" the middle card is "NOT SCANNED YET" (it said MISSING before any scan); progress saved per shop per day in localStorage `rj-stockcheck-<shop>-<date>`; expected = in_stock + in_repair at the shop; IMEI 2 and sold phones resolved with `lookup_product`; products query limited to in_stock/in_repair/in_transit.

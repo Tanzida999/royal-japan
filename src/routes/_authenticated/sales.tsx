@@ -1,6 +1,6 @@
 import { pageMeta } from "@/lib/metadata";
 import { useCurrentShop, settingsQuery } from "@/lib/shop-context";
-import { createFileRoute } from "@tanstack/react-router";
+import { Link, createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
@@ -242,6 +242,7 @@ function Sales() {
       <div className="text-sm text-muted-foreground">
         Total: <span className="font-semibold text-foreground">{yen(total)}</span>
         {isOwner && <> · Phone profit: <span className="font-semibold text-foreground">{yen(profit)}</span></>}
+        {filtered.some((r) => r.returned_at) && <> · <Link to="/returns" className="font-semibold text-amber-700 underline-offset-2 hover:underline">Returned: {filtered.filter((r) => r.returned_at).length} ({yen(filtered.filter((r) => r.returned_at).reduce((a, r) => a + r.sale_price, 0))}) — not in the total</Link></>}
       </div>
       <div className="overflow-x-auto rounded-xl border bg-card">
         <table className="w-full text-sm">
