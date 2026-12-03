@@ -35,6 +35,7 @@ function StaffPage() {
   const setPassword = useServerFn(setStaffPassword);
   const [pwFor, setPwFor] = useState<{ id: string; name: string } | null>(null);
   const [tempPw, setTempPw] = useState("");
+  const [pwMsg, setPwMsg] = useState("");
   const { data: me } = useQuery(meQuery);
   const { data: shops = [] } = useQuery(shopsQuery);
   const shopName = (id: string | null) => shops.find((s) => s.id === id)?.name ?? "—";
@@ -151,15 +152,24 @@ function StaffPage() {
       </form>
 
       {pwFor && (
-        <form className="space-y-2 rounded-xl border-2 border-primary/30 bg-card p-4" onSubmit={(e) => { e.preventDefault(); const t = pwFor; void run(`Password set for ${t.name}. Tell them in person; they can change it in My account.`, () => setPassword({ data: { id: t.id, password: tempPw } })).then(() => { setPwFor(null); setTempPw(""); }); }}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true">
+        <form className="w-full max-w-md space-y-3 rounded-xl border-2 border-primary/30 bg-card p-5 shadow-xl" onSubmit={async (e) => {
+          e.preventDefault(); const t = pwFor; setPwMsg(""); setBusy(true);
+          try { await setPassword({ data: { id: t.id, password: tempPw } }); setPwFor(null); setTempPw(""); setNotice(`Password set for ${t.name}. Tell them in person; they can change it in My account.`); window.scrollTo({ top: 0, behavior: "smooth" }); }
+          catch (err) { setPwMsg(err instanceof Error ? err.message : "Could not set the password"); }
+          finally { setBusy(false); }
+        }}>
           <p className="font-semibold">Set a temporary password for {pwFor.name}</p>
           <p className="text-sm text-muted-foreground">Use this when the reset email does not work. Give the password to them in person (not in a group chat); they sign in with their email and this password, then change it in My account.</p>
           <div className="flex flex-wrap gap-2">
-            <Input className="w-full sm:w-72" type="text" autoComplete="off" minLength={8} maxLength={72} placeholder="At least 8 characters" value={tempPw} onChange={(e) => setTempPw(e.target.value)} />
+            <Input autoFocus className="w-full" type="text" autoComplete="off" minLength={8} maxLength={72} placeholder="At least 8 characters" value={tempPw} onChange={(e) => { setTempPw(e.target.value); setPwMsg(""); }} />
             <Button type="submit" disabled={busy || tempPw.length < 8}>Set password</Button>
-            <Button type="button" variant="ghost" onClick={() => { setPwFor(null); setTempPw(""); }}>Cancel</Button>
+            <Button type="button" variant="ghost" onClick={() => { setPwFor(null); setTempPw(""); setPwMsg(""); }}>Cancel</Button>
           </div>
+          {tempPw.length > 0 && tempPw.length < 8 && <p className="text-xs text-muted-foreground">{8 - tempPw.length} more character{8 - tempPw.length > 1 ? "s" : ""} needed</p>}
+          {pwMsg && <p role="alert" className="text-sm font-semibold text-destructive">{pwMsg}</p>}
         </form>
+        </div>
       )}
       <div className="flex flex-wrap items-center gap-2">
         <Input className="w-full sm:w-72" placeholder="Search name, staff code, email, shop…" value={find} onChange={(e) => setFind(e.target.value)} aria-label="Search staff" />
