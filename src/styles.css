@@ -172,11 +172,15 @@
   main table:not(.keep-table) thead { display: none; }
   main table:not(.keep-table), main table:not(.keep-table) tbody { display: block; width: 100%; }
   main table:not(.keep-table) tr { display: block; margin: 0 0 0.6rem; padding: 0.55rem 0.75rem; border: 1px solid var(--color-border); border-radius: 0.75rem; background: var(--color-card); }
-  main table:not(.keep-table) td { display: flex; justify-content: space-between; align-items: flex-start; gap: 0.75rem; padding: 0.2rem 0 !important; border: 0 !important; text-align: right; min-width: 0; }
-  main table:not(.keep-table) td > * { min-width: 0; }
-  main table:not(.keep-table) td::before { content: attr(data-label); flex: none; max-width: 40%; text-align: left; font-size: 0.75rem; font-weight: 600; color: var(--color-muted-foreground); }
+  main table:not(.keep-table) td { display: block; padding: 0.15rem 0 !important; border: 0 !important; text-align: right; overflow-wrap: anywhere; }
+  main table:not(.keep-table) td::after { content: ""; display: table; clear: both; }
+  main table:not(.keep-table) td::before { content: attr(data-label); float: left; margin-right: 0.75rem; max-width: 40%; text-align: left; font-size: 0.75rem; font-weight: 600; line-height: 1.6; color: var(--color-muted-foreground); }
   main table:not(.keep-table) td[data-label=""]::before, main table:not(.keep-table) td:not([data-label])::before { display: none; }
-  main table:not(.keep-table) td[data-label=""], main table:not(.keep-table) td:not([data-label]) { justify-content: flex-start; text-align: left; flex-wrap: wrap; }
+  main table:not(.keep-table) td[data-label=""], main table:not(.keep-table) td:not([data-label]) { text-align: left; }
+  main table:not(.keep-table) td:empty { display: none; }
+  /* filters: two per row (search boxes and titles keep the full width) */
+  .page-toolbar { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .page-toolbar > h1, .page-toolbar > div:has(h1), .page-toolbar > input:not([type="date"]):not([type="month"]), .page-toolbar > form, .page-toolbar > p { grid-column: 1 / -1; }
   main table:not(.keep-table) td:first-child { font-weight: 600; }
   /* the wrappers that used to scroll sideways are not needed for card tables */
   main .overflow-x-auto:has(> table:not(.keep-table)) { border: 0; background: transparent; overflow: visible; }
