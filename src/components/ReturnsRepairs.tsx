@@ -2,7 +2,11 @@ import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { db } from "@/lib/catalog";
-import { yen } from "@/lib/app";
+import { meQuery, PRODUCT_SELECT, yen, type ProductRow } from "@/lib/app";
+import { useQuery } from "@tanstack/react-query";
+import { useRegister } from "@/lib/register-store";
+import { receiptView } from "@/lib/receipt";
+import { CameraScan } from "@/components/CameraScan";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
@@ -43,6 +47,67 @@ export function ReturnSaleBox({ sale, shopId, onClose }: { sale: ReturnableSale;
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
   const [done, setDone] = useState(false);
+  const { data: me } = useQuery(meQuery);
+  // exchange: the phone the customer takes instead, all in this one form
+  const [newCode, setNewCode] = useState("");
+  const [newPhone, setNewPhone] = useState<ProductRow | null>(null);
+  const [newPrice, setNewPrice] = useState("");
+  const [diffMethod, setDiffMethod] = useState<string>("Cash");
+  const [newReceipt, setNewReceipt] = useState("");
+  const credit = Number(refund) || 0;
+  const agreed = Number(newPrice) || 0;
+  const diff = agreed - credit;
+
+  async function findNewPhone(raw: string) {
+    const q = raw.trim().toUpperCase().replace(/[^A-Z0-9-]/g, "");
+    setMsg(""); setNewPhone(null);
+    if (q.length < 4) return setMsg("Scan or type the new phone's IMEI or product code");
+    const { data, error } = await db.from("products").select(PRODUCT_SELECT).or(`product_code.eq.${q},imei.eq.${q},imei2.eq.${q}`).limit(1);
+    if (error) return setMsg(error.message);
+    const p = (data?.[0] ?? null) as unknown as ProductRow | null;
+    if (!p) return setMsg("That phone is not in the system");
+    if (p.id === sale.product_id) return setMsg("That is the phone being returned — scan the phone the customer takes");
+    if (p.status !== "in_stock") return setMsg(`That phone is not in stock (${p.status.replace("_", " ")})`);
+    if (shopId && p.current_shop_id !== shopId) return setMsg(`That phone is in ${p.shops?.name ?? "another shop"}, not this shop`);
+    setNewPhone(p); setNewPrice(String(p.selling_price));
+  }
+
+  /** take the old phone back and sell the new one in one go */
+  async function exchangeNow() {
+    setMsg("");
+    if (reason.trim().length < 2) return setMsg("Write what is wrong with the returned phone");
+    if (!newPhone) return setMsg("Scan the phone the customer takes");
+    if (!(agreed > 0)) return setMsg("Enter the price of the new phone");
+    if (agreed > newPhone.selling_price) return setMsg(`The new phone's price is ${yen(newPhone.selling_price)}; enter that or less`);
+    if (credit > sale.sale_price) return setMsg(`Credit can't be more than the old sale ${yen(sale.sale_price)}`);
+    if (!me?.staff_code) return setMsg("Your account has no staff code");
+    setBusy(true);
+    const r1 = await db.rpc("return_sale", { _sale_id: sale.id, _kind: "exchange", _reason: reason, _refund: credit, _method: "Cash", _shop: shopId || null });
+    if (r1.error) { setBusy(false); return setMsg(r1.error.message); }
+    // the credit was booked as a cash refund, so the new sale is paid with that cash plus the difference
+    const payments = diff > 0
+      ? (diffMethod === "Cash" ? [{ method: "Cash", amount: agreed }] : [{ method: "Cash", amount: credit }, { method: diffMethod, amount: diff }])
+      : [{ method: "Cash", amount: agreed }];
+    const name = `${newPhone.models?.brand ?? ""} ${newPhone.models?.model ?? ""} ${newPhone.storage ?? ""}`.trim();
+    const { data: r, error } = await db.rpc("complete_pos_sale", {
+      _shop: shopId || newPhone.current_shop_id, _staff_code: me.staff_code,
+      _items: [{ id: newPhone.id, kind: "phone", name, price: newPhone.selling_price, quantity: 1, discount: newPhone.selling_price - agreed }],
+      _discount: 0, _payments: payments, _customer: null, _customer_name: "", _customer_phone: "", _key: crypto.randomUUID(),
+      _channel: "in_store", _shipping: null,
+    });
+    if (error || !r) {
+      try { sessionStorage.setItem(EXCHANGE_KEY, JSON.stringify({ credit, receipt: sale.receipt_no, method: "Cash" })); } catch { /* ignore */ }
+      setBusy(false);
+      return setMsg(`The old phone was taken back, but the new sale was not saved: ${error?.message ?? "unknown error"}. Sell the new phone in New Sale — the credit is waiting there.`);
+    }
+    await db.rpc("set_receipt_note", { _receipt_id: r.id, _note: `Exchange for ${sale.receipt_no} (${sale.item}, returned: ${reason})`.slice(0, 500) });
+    setNewReceipt(r.receipt_no ?? "");
+    const reg = useRegister.getState();
+    if (!reg.lines.length) reg.completed(receiptView({ ...r, note: `Exchange for ${sale.receipt_no}` }), r.share_token);
+    await Promise.all(["sales-list", "stock", "dashboard", "phone-timeline", "register", "receipts", "returns-report"].map((k) => qc.invalidateQueries({ queryKey: [k] })));
+    setBusy(false);
+    setDone(true);
+  }
 
   async function save() {
     setMsg("");
@@ -64,11 +129,14 @@ export function ReturnSaleBox({ sale, shopId, onClose }: { sale: ReturnableSale;
     return (
       <div className="space-y-3 rounded-xl border-2 border-emerald-600/40 bg-emerald-50 p-4 text-sm dark:bg-emerald-950/30">
         <p className="font-semibold">✓ {sale.item} taken back. It is now in <strong>Stock → In repair</strong> with the reason "{reason}".</p>
-        {kind === "exchange"
+        {kind === "exchange" && newReceipt
+          ? <p>New sale <strong>{newReceipt}</strong>: {newPhone ? `${newPhone.models?.brand} ${newPhone.models?.model}` : ""} for {yen(agreed)}. {diff > 0 ? <>Customer paid <strong>{yen(diff)}</strong> more ({diffMethod}).</> : diff < 0 ? <>Give the customer <strong>{yen(-diff)}</strong> back in cash.</> : <>No money changes hands.</>}</p>
+          : kind === "exchange"
           ? <p>Now sell the replacement phone in New Sale. The payment screen shows the credit of <strong>{yen(Number(refund) || 0)}</strong>: the customer pays only the difference.</p>
           : <p>Give the customer <strong>{yen(Number(refund) || 0)}</strong> ({method}). It is in today's close report under Refunds.</p>}
         <div className="flex flex-wrap gap-2">
-          {kind === "exchange" && <Button onClick={() => void navigate({ to: "/sell" })}>Go to New Sale</Button>}
+          {kind === "exchange" && newReceipt && !useRegister.getState().lines.length && <Button onClick={() => void navigate({ to: "/completed" })}>Print receipt</Button>}
+          {kind === "exchange" && !newReceipt && <Button onClick={() => void navigate({ to: "/sell" })}>Go to New Sale</Button>}
           <Button variant="outline" onClick={onClose}>Close</Button>
         </div>
       </div>
@@ -105,10 +173,45 @@ export function ReturnSaleBox({ sale, shopId, onClose }: { sale: ReturnableSale;
           </label>
         )}
       </div>
+      {kind === "exchange" && (
+        <div className="space-y-2 rounded-lg border bg-muted/30 p-3">
+          <span className="text-sm font-semibold">New phone the customer takes</span>
+          {!newPhone ? (
+            <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); void findNewPhone(newCode); }}>
+              <Input className="min-w-0 flex-1 font-mono" placeholder="Scan / type IMEI or code" value={newCode} onChange={(e) => setNewCode(e.target.value)} />
+              <Button type="submit" variant="outline">Find</Button>
+              <CameraScan label="Scan" title="Scan the new phone" onScan={(c) => { setNewCode(c); void findNewPhone(c); }} />
+            </form>
+          ) : (
+            <div className="space-y-2">
+              <div className="flex items-start justify-between gap-2 text-sm">
+                <span><strong>{newPhone.models?.brand} {newPhone.models?.model}</strong> {newPhone.storage} {newPhone.color}<span className="block font-mono text-xs text-muted-foreground">{newPhone.product_code} · {newPhone.imei}</span></span>
+                <button type="button" className="text-xs underline" onClick={() => { setNewPhone(null); setNewCode(""); }}>Change</button>
+              </div>
+              <label className="flex items-center justify-between gap-2 text-sm">Price ¥ <span className="text-xs text-muted-foreground">(list {yen(newPhone.selling_price)})</span>
+                <Input inputMode="numeric" className="max-w-36 text-right" value={newPrice} onChange={(e) => setNewPrice(e.target.value.replace(/\D/g, ""))} />
+              </label>
+              <div className={`rounded-lg p-2 text-center text-base font-semibold ${diff > 0 ? "bg-primary/10" : diff < 0 ? "bg-amber-100 text-amber-900 dark:bg-amber-950/40 dark:text-amber-200" : "bg-muted"}`}>
+                {diff > 0 ? `Customer pays ${yen(diff)} more` : diff < 0 ? `Give the customer ${yen(-diff)} back (cash)` : "Even exchange — no money"}
+              </div>
+              {diff > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {METHODS.map((m) => (
+                    <button key={m} type="button" aria-pressed={diffMethod === m} onClick={() => setDiffMethod(m)}
+                      className={`rounded-full border px-3 py-1 text-sm ${diffMethod === m ? "border-primary bg-primary text-primary-foreground" : "hover:border-primary/60"}`}>{m}</button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
       <p className="text-xs text-muted-foreground">The phone goes to <strong>Stock → In repair</strong> at this shop. The sale is marked returned and no longer counts in sales and profit. When the repair is done, tap "Repair done" and the phone is back in stock.</p>
       {msg && <p role="alert" className="text-sm font-semibold text-destructive">{msg}</p>}
       <div className="flex gap-2">
-        <Button className="flex-1" disabled={busy} onClick={() => void save()}>{busy ? "Saving…" : kind === "exchange" ? "Take back & exchange" : "Take back & refund"}</Button>
+        {kind === "exchange" && newPhone
+          ? <Button className="flex-1" disabled={busy} onClick={() => void exchangeNow()}>{busy ? "Saving…" : "Complete exchange"}</Button>
+          : <Button className="flex-1" disabled={busy} variant={kind === "exchange" ? "outline" : "default"} onClick={() => void save()}>{busy ? "Saving…" : kind === "exchange" ? "Take back only (sell later)" : "Take back & refund"}</Button>}
         <Button variant="ghost" disabled={busy} onClick={onClose}>Cancel</Button>
       </div>
     </div>
