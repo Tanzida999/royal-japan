@@ -74,7 +74,6 @@ function Payment() {
     try { tender = tenderTotals(grand, payments); } catch (e) { issue = e instanceof Error ? e.message : 'Invalid payment'; }
   }
   if (!issue && online && cod && !fee) issue = 'Pick the COD shipping fee';
-  if (!issue && online && tracking.trim() && !carrier) issue = 'Pick the carrier for the tracking number';
   if (!issue && ems && !(name.trim() || customer)) issue = 'Write who the EMS parcel goes to (recipient name)';
   if (!issue && ems && tracking.trim() && !EMS_NUMBER.test(tracking.replace(/\s/g, '').toUpperCase())) issue = 'EMS number looks wrong (2 letters, 9 digits, JP — e.g. EA123456789JP)';
 
@@ -121,7 +120,7 @@ function Payment() {
     try {
       const shipping = online ? {
         platform, cod, fee,
-        carrier, tracking_number: tracking,
+        carrier: tracking.trim() ? (carrier || 'Other') : carrier, tracking_number: tracking,
         recipient_name: name || data?.customers.find((c) => c.id === customer)?.name || '',
         recipient_phone: phone, postal_code: postal, address,
       } : null;

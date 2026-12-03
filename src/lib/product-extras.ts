@@ -9,7 +9,28 @@ export function trackingUrl(carrier: string | null | undefined, number: string |
   if (carrier === "EMS") return `https://trackings.post.japanpost.jp/services/srv/search/?requestNo1=${n}&search.x=1&locale=en`;
   if (carrier === "Yamato") return `https://toi.kuronekoyamato.co.jp/cgi-bin/tneko?number01=${n}`;
   if (carrier === "Sagawa") return `https://k2k.sagawa-exp.co.jp/p/web/okurijosearch.do?okurijoNo=${n}`;
-  return null;
+  // unknown carrier: a tracking site that finds the carrier by itself
+  return `https://t.17track.net/en#nums=${n}`;
+}
+
+const LAST_CARRIER = "rj-last-carrier";
+export function rememberCarrier(c: string) { try { if (c) localStorage.setItem(LAST_CARRIER, c); } catch { /* ignore */ } }
+
+/**
+ * Carrier from the tracking number, so staff only type the number:
+ * EA123456789JP → EMS, other xx123456789JP → Japan Post (international), 11 or 13 digits → Japan Post,
+ * 10 digits → Sagawa; 12 digits are used by Yamato, Sagawa and Japan Post, so the carrier used last on this device is taken (or "Other": its Track link finds the carrier itself).
+ */
+export function guessCarrier(number: string): string {
+  const n = number.replace(/[\s-]/g, "").toUpperCase();
+  if (/^E[A-Z]\d{9}JP$/.test(n)) return "EMS";
+  if (/^[A-Z]{2}\d{9}JP$/.test(n)) return "Japan Post";
+  if (/^\d{11}$|^\d{13}$/.test(n)) return "Japan Post";
+  if (/^\d{10}$/.test(n)) return "Sagawa";
+  let last = "";
+  try { last = localStorage.getItem(LAST_CARRIER) ?? ""; } catch { /* ignore */ }
+  if (/^\d{12}$/.test(n)) return last && last !== "EMS" ? last : "Other";
+  return last || "Other";
 }
 
 /** EMS numbers look like EA123456789JP (2 letters, 9 digits, JP). */
