@@ -129,6 +129,22 @@ export const setStaffDisabled = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
+/** Owner sets a temporary password when reset emails don't work (expired / wrong mailbox). The password is never logged. */
+export const setStaffPassword = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({ id: z.string().uuid(), password: z.string().min(8, "Password must be at least 8 characters").max(72) }).parse(d))
+  .handler(async ({ data, context }) => {
+    await assertOwner(context);
+    if (data.id === context.userId) throw new Error("Change your own password in My account");
+    const a = await admin();
+    const { data: prof } = await a.from("profiles").select("disabled").eq("id", data.id).maybeSingle();
+    if (prof?.disabled) throw new Error("This account is disabled. Enable it first.");
+    const { error } = await a.auth.admin.updateUserById(data.id, { password: data.password, email_confirm: true });
+    if (error) throw new Error(error.message);
+    await log(context.userId, null, "password_set_by_owner", data.id);
+    return { ok: true };
+  });
+
 // ---- public (signed-out) events: only record, never reveal whether an account exists ----
 const emailInput = z.object({ email: z.string().trim().toLowerCase().email().max(255) });
 

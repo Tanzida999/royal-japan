@@ -6,7 +6,7 @@ import { useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { db } from "@/lib/catalog";
 import { meQuery, shopsQuery } from "@/lib/app";
-import { inviteStaff, resendInvite, sendStaffReset, setStaffDisabled, updateStaff } from "@/lib/staff.functions";
+import { inviteStaff, resendInvite, sendStaffReset, setStaffDisabled, setStaffPassword, updateStaff } from "@/lib/staff.functions";
 import { normalizeStaffCode, STAFF_CODE_RE } from "@/lib/accounts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -32,6 +32,9 @@ function StaffPage() {
   const reset = useServerFn(sendStaffReset);
   const update = useServerFn(updateStaff);
   const disable = useServerFn(setStaffDisabled);
+  const setPassword = useServerFn(setStaffPassword);
+  const [pwFor, setPwFor] = useState<{ id: string; name: string } | null>(null);
+  const [tempPw, setTempPw] = useState("");
   const { data: me } = useQuery(meQuery);
   const { data: shops = [] } = useQuery(shopsQuery);
   const shopName = (id: string | null) => shops.find((s) => s.id === id)?.name ?? "—";
@@ -147,6 +150,17 @@ function StaffPage() {
         <Button type="submit" disabled={busy}>{busy ? "Sending…" : "Invite staff"}</Button>
       </form>
 
+      {pwFor && (
+        <form className="space-y-2 rounded-xl border-2 border-primary/30 bg-card p-4" onSubmit={(e) => { e.preventDefault(); const t = pwFor; void run(`Password set for ${t.name}. Tell them in person; they can change it in My account.`, () => setPassword({ data: { id: t.id, password: tempPw } })).then(() => { setPwFor(null); setTempPw(""); }); }}>
+          <p className="font-semibold">Set a temporary password for {pwFor.name}</p>
+          <p className="text-sm text-muted-foreground">Use this when the reset email does not work. Give the password to them in person (not in a group chat); they sign in with their email and this password, then change it in My account.</p>
+          <div className="flex flex-wrap gap-2">
+            <Input className="w-full sm:w-72" type="text" autoComplete="off" minLength={8} maxLength={72} placeholder="At least 8 characters" value={tempPw} onChange={(e) => setTempPw(e.target.value)} />
+            <Button type="submit" disabled={busy || tempPw.length < 8}>Set password</Button>
+            <Button type="button" variant="ghost" onClick={() => { setPwFor(null); setTempPw(""); }}>Cancel</Button>
+          </div>
+        </form>
+      )}
       <div className="flex flex-wrap items-center gap-2">
         <Input className="w-full sm:w-72" placeholder="Search name, staff code, email, shop…" value={find} onChange={(e) => setFind(e.target.value)} aria-label="Search staff" />
         {find && <span className="text-sm text-muted-foreground">{shown.length} of {staff.length}</span>}
@@ -192,7 +206,8 @@ function StaffPage() {
                         <Button size="sm" variant="outline" onClick={() => setCard(s)}>ID card</Button>
                         <Button size="sm" variant="outline" onClick={() => setEdit({ id: s.id, shop_id: s.shop_id ?? shops[0]?.id ?? "", role: s.role === "—" ? "staff" : s.role })}>Change shop/role</Button>
                         <Button size="sm" variant="outline" disabled={busy} onClick={() => run(`Invite re-sent to ${s.email ?? s.name}`, () => resend({ data: { id: s.id } }))}>Resend invite</Button>
-                        <Button size="sm" variant="outline" disabled={busy} onClick={() => run(`Reset email sent to ${s.email ?? s.name}`, () => reset({ data: { id: s.id } }))}>Send reset</Button>
+                        <Button size="sm" variant="outline" disabled={busy} onClick={() => run(`Reset email sent to ${s.email ?? s.name}. Only the newest email's link works, for 1 hour.`, () => reset({ data: { id: s.id } }))}>Send reset</Button>
+                        {s.id !== me?.id && !s.disabled && <Button size="sm" variant="outline" disabled={busy} onClick={() => { setPwFor({ id: s.id, name: s.name }); setTempPw(""); }}>Set password</Button>}
                         {s.id !== me?.id && (
                           <Button size="sm" variant={s.disabled ? "default" : "destructive"} disabled={busy}
                             onClick={() => { if (s.disabled || confirm(`Disable ${s.name}? They will be signed out and cannot log in.`)) run(s.disabled ? `${s.name} enabled` : `${s.name} disabled`, () => disable({ data: { id: s.id, disabled: !s.disabled } })); }}>

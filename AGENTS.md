@@ -94,3 +94,6 @@
 - Exchange: credit is booked as a Cash refund; the payment screen shows "Exchange · credit ¥X" (sessionStorage `rj-exchange-credit`) and the customer pays only the difference while the sale is recorded at full price → the drawer stays right.
 - `send_to_repair(_product_id, _reason)` (in stock → in repair) and `repair_done(_product_id, _note, _repair_cost, _new_price)` (back to stock; repair cost added to product_costs). RepairBox on Stock and the phone page. Timeline shows returned / sent to repair / repair done.
 - `register_summary` now reports `refunds` (product_returns of that shop/day) and subtracts Cash refunds from expected cash; it also had a broken `sum(total)` (ambiguous) fixed in 20261203090100.
+
+## Staff: Set password (owner)
+- Staff page row button "Set password" → owner types a temporary password → `setStaffPassword` (server fn, owner only, admin.updateUserById password + email_confirm; logs `password_set_by_owner`, never the password). For when reset emails fail: each new reset invalidates older links, links expire after 1 hour, and a disabled (banned) account's link gives "User is banned".
