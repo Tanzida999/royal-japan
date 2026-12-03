@@ -2,7 +2,10 @@ import { createFileRoute, Link, useNavigate } from '@tanstack/react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Wallet, CreditCard, QrCode, Landmark, Users, Store, Truck, PackageCheck, Plane } from 'lucide-react';
-import { EMS_NUMBER } from '@/lib/product-extras';
+import { EMS_NUMBER, guessCarrier, rememberCarrier } from '@/lib/product-extras';
+import { CameraScan } from '@/components/CameraScan';
+
+const CARRIER_CHIPS = [['Japan Post', 'JP Post 日本郵便'], ['Yamato', 'Yamato ヤマト'], ['Sagawa', 'Sagawa 佐川'], ['Other', 'Other']] as const;
 import { readExchangeCredit, clearExchangeCredit } from '@/components/ReturnsRepairs';
 import { useRegister } from '@/lib/register-store';
 import { registerTotals, tenderTotals, type Tender } from '@/lib/register-rules';
@@ -16,7 +19,6 @@ import { RegisterShell, RegisterLabel } from '@/components/RegisterShell';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { LoggedInStaff } from '@/components/LoggedInStaff';
-import { TrackingFields } from '@/components/TrackingEditor';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 
 const EMS_PLATFORM = 'EMS → Nepal';
@@ -54,6 +56,24 @@ function Payment() {
   const [postal, setPostal] = useState('');
   const [address, setAddress] = useState('');
   const [note, setNote] = useState('');
+  const [carrierManual, setCarrierManual] = useState(false);
+  // the carrier follows the tracking number unless staff picked one
+  useEffect(() => {
+    const n = tracking.replace(/[\s-]/g, '');
+    if (channel !== 'online' || platform === EMS_PLATFORM || carrierManual) return;
+    if (n.length < 10) { setCarrier(''); return; }
+    setCarrier(guessCarrier(n));
+  }, [tracking, channel, platform, carrierManual]);
+  // 〒 postal code → address (Japan Post data, public)
+  function onPostal(v: string) {
+    setPostal(v);
+    const z = v.replace(/[^0-9]/g, '');
+    if (z.length !== 7) return;
+    fetch(`https://jp-postal-code-api.ttskch.com/api/v1/${z}.json`).then((r) => r.ok ? r.json() : null).then((j: { addresses?: { ja?: { prefecture?: string; address1?: string; address2?: string } }[] } | null) => {
+      const a = j?.addresses?.[0]?.ja;
+      if (a) setAddress((cur) => cur.trim() ? cur : `${a.prefecture ?? ''}${a.address1 ?? ''}${a.address2 ?? ''}`);
+    }).catch(() => { /* offline: type it */ });
+  }
 
   const lines = cart.shop === shopId && cart.owner === me?.id ? cart.lines : [];
   const privileged = me?.role === 'owner' || Boolean(me?.manager);
@@ -95,7 +115,7 @@ function Payment() {
   useEffect(() => {
     if (!online || tracking) return;
     const withTracking = lines.find((l) => l.tracking);
-    if (withTracking) { setCarrier(withTracking.carrier ?? ''); setTracking(withTracking.tracking ?? ''); }
+    if (withTracking) { setCarrierManual(Boolean(withTracking.carrier)); setCarrier(withTracking.carrier ?? ''); setTracking(withTracking.tracking ?? ''); }
   }, [online]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // COD: the courier collects everything, so payment = COD for the full amount
@@ -223,40 +243,72 @@ function Payment() {
           </div>
         )}
         {online && !ems && (
-          <div className="space-y-3 rounded-xl border p-4">
-            <div className="grid gap-3 sm:grid-cols-2">
-              <label className="space-y-1 text-sm">Platform
-                <select className="field" aria-label="Platform" value={platform} onChange={(e) => setPlatform(e.target.value)}>
-                  <option value="">Select platform</option>
-                  {PLATFORMS.map((p) => <option key={p}>{p}</option>)}
-                </select>
-              </label>
-              <div className="space-y-1 text-sm">Cash on delivery (COD)
-                <div className="flex gap-2">
-                  <Button type="button" variant={cod ? 'default' : 'outline'} className="flex-1" onClick={() => { setCod(true); if (!fee) setFee(COD_FEES[0]!); }}>COD</Button>
-                  <Button type="button" variant={!cod ? 'default' : 'outline'} className="flex-1" onClick={() => { setCod(false); setFee(0); }}>Paid already</Button>
-                </div>
+          <div className="divide-y rounded-xl border bg-card">
+            {/* 1. tracking number: everything else about the carrier is filled in from it */}
+            <div className="space-y-2 p-4">
+              <p className="text-sm font-semibold">Tracking number <span className="font-normal text-muted-foreground">— type or scan; can also be added later</span></p>
+              <div className="flex gap-2">
+                <Input aria-label="Tracking number" inputMode="text" className="h-12 flex-1 font-mono text-lg tracking-wide" placeholder="e.g. 1234-5678-9012" maxLength={40} value={tracking}
+                  onChange={(e) => { setTracking(e.target.value); }} />
+                <CameraScan label="Scan" title="Scan the tracking barcode" onScan={(c) => { setTracking(c); }} />
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {CARRIER_CHIPS.map(([v, label]) => (
+                  <button key={v} type="button" aria-pressed={carrier === v} onClick={() => { setCarrierManual(true); setCarrier(v); rememberCarrier(v); }}
+                    className={`rounded-full border px-3 py-1 text-sm ${carrier === v ? "border-primary bg-primary text-primary-foreground" : "hover:border-primary/60"}`}>{label}</button>
+                ))}
+                {tracking.trim() && carrier && !carrierManual && <span className="text-xs text-muted-foreground">picked from the number</span>}
               </div>
             </div>
-            {cod && (
-              <div className="space-y-1 text-sm">COD shipping fee (added to the total)
-                <div className="grid grid-cols-3 gap-2">
-                  {COD_FEES.map((f) => <Button key={f} type="button" className="h-12" variant={fee === f ? 'default' : 'outline'} onClick={() => setFee(f)}>{yen(f)}</Button>)}
-                </div>
+            {/* 2. where it was sold */}
+            <div className="space-y-2 p-4">
+              <p className="text-sm font-semibold">Sold on</p>
+              <div className="flex flex-wrap gap-1.5">
+                {PLATFORMS.map((p) => (
+                  <button key={p} type="button" aria-pressed={platform === p} onClick={() => setPlatform(platform === p ? "" : p)}
+                    className={`rounded-full border px-3 py-1 text-sm ${platform === p ? "border-primary bg-primary text-primary-foreground" : "hover:border-primary/60"}`}>{p}</button>
+                ))}
               </div>
-            )}
-            <div className="space-y-1 text-sm">Shipping carrier and tracking number (can be added later on the Shipments page)
-              <TrackingFields carrier={carrier} number={tracking} onCarrier={setCarrier} onNumber={setTracking} />
             </div>
-            <div className="grid gap-2 sm:grid-cols-3">
-              <Input aria-label="Recipient name" placeholder="Recipient name" value={name} maxLength={100} onChange={(e) => setName(e.target.value)} />
-              <Input aria-label="Recipient phone" placeholder="Phone" value={phone} maxLength={50} onChange={(e) => setPhone(e.target.value)} />
-              <Input aria-label="Postal code" placeholder="Postal code" value={postal} maxLength={10} onChange={(e) => setPostal(e.target.value)} />
-              <Input aria-label="Address" className="sm:col-span-3" placeholder="Delivery address" value={address} maxLength={300} onChange={(e) => setAddress(e.target.value)} />
+            {/* 3. how the customer pays */}
+            <div className="space-y-2 p-4">
+              <p className="text-sm font-semibold">Payment</p>
+              <div className="grid grid-cols-2 gap-2">
+                <Button type="button" variant={cod ? "default" : "outline"} className="h-11" onClick={() => { setCod(true); if (!fee) setFee(COD_FEES[0]!); }}>Cash on delivery (COD)</Button>
+                <Button type="button" variant={!cod ? "default" : "outline"} className="h-11" onClick={() => { setCod(false); setFee(0); }}>Paid already</Button>
+              </div>
+              {cod && (
+                <div className="flex flex-wrap items-center gap-2 text-sm">
+                  <span className="text-muted-foreground">COD fee (added to the total):</span>
+                  {COD_FEES.map((f) => (
+                    <button key={f} type="button" aria-pressed={fee === f} onClick={() => setFee(f)}
+                      className={`rounded-full border px-3 py-1 font-medium ${fee === f ? "border-primary bg-primary text-primary-foreground" : "hover:border-primary/60"}`}>{yen(f)}</button>
+                  ))}
+                </div>
+              )}
             </div>
+            {/* 4. recipient (optional): the postal code fills the address */}
+            <details className="group p-4" open={Boolean(name || phone || postal || address)}>
+              <summary className="cursor-pointer list-none text-sm font-semibold">
+                <span className="mr-1 inline-block transition-transform group-open:rotate-90">›</span>Recipient {name ? `· ${name}` : <span className="font-normal text-muted-foreground">(optional)</span>}
+              </summary>
+              <div className="mt-3 grid gap-2 sm:grid-cols-3">
+                <Input aria-label="Recipient name" placeholder="Name" value={name} maxLength={100} onChange={(e) => setName(e.target.value)} />
+                <Input aria-label="Recipient phone" type="tel" placeholder="Phone" value={phone} maxLength={50} onChange={(e) => setPhone(e.target.value)} />
+                <Input aria-label="Postal code" inputMode="numeric" placeholder="〒 Postal code (fills the address)" value={postal} maxLength={10} onChange={(e) => onPostal(e.target.value)} />
+                <Input aria-label="Address" className="sm:col-span-3" placeholder="Address" value={address} maxLength={300} onChange={(e) => setAddress(e.target.value)} />
+              </div>
+            </details>
           </div>
         )}
 
+        {online && cod ? (
+          <div className="rounded-xl border bg-muted/40 p-4 text-center">
+            <p className="text-sm text-muted-foreground">The courier collects the money</p>
+            <p className="text-2xl font-semibold">{yen(grand)} on delivery</p>
+          </div>
+        ) : (
+        <>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           {methods.map((m) => (
             <Button key={m.name} variant={payments.some((p) => p.method === m.name) ? 'default' : 'outline'} className="h-24 flex-col [&_svg]:size-6" disabled={online && cod && m.name !== 'COD'} onClick={() => toggleMethod(m.name)}>
@@ -285,12 +337,14 @@ function Payment() {
             </div>
           ))}
         </div>
+        <div className="flex items-center justify-between border-t py-4"><RegisterLabel en="Change" /><strong className="text-3xl text-primary">{yen(tender.change)}</strong></div>
+        </>
+        )}
         <label className="block space-y-1">
           <span className="text-sm font-medium">Notes on the receipt (optional)</span>
           <textarea aria-label="Receipt notes" className="field min-h-20 w-full py-2" maxLength={500} placeholder="e.g. Warranty 3 months · Screen protector included · Customer will pick up case tomorrow" value={note} onChange={(e) => setNote(e.target.value)} />
           <span className="block text-right text-xs text-muted-foreground">{note.length}/500</span>
         </label>
-        <div className="flex items-center justify-between border-t py-6"><RegisterLabel en="Change" /><strong className="text-3xl text-primary">{yen(tender.change)}</strong></div>
         {(error || issue) && <p role="alert" className="text-destructive">{error || issue}</p>}
       </>}
       <Dialog open={customerOpen} onOpenChange={setCustomerOpen}>

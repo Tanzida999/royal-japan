@@ -33,7 +33,7 @@ export function TrackingFields({ carrier, number, onCarrier, onNumber, noEms }: 
       <div className="grid gap-2 sm:grid-cols-2">
         <select aria-label="Carrier" className="field" value={carrier} onChange={(e) => pick(e.target.value)}>
           <option value="">No shipping</option>
-          {CARRIERS.filter((c) => !noEms || c !== "EMS").map((c) => <option key={c} value={c}>{c === "EMS" ? "EMS (international · Nepal)" : c}</option>)}
+          {CARRIERS.filter((c) => !noEms || c !== "EMS").map((c) => <option key={c} value={c}>{c === "EMS" ? "EMS (international · Nepal)" : c === "Japan Post" ? "JP Post (日本郵便)" : c}</option>)}
         </select>
         <Input aria-label="Tracking number" placeholder={ems ? "EMS number e.g. EA123456789JP" : "Tracking number"} value={number} maxLength={40}
           className={ems ? "font-mono uppercase" : undefined} onChange={(e) => onNumber(ems ? e.target.value.toUpperCase().replace(/\s/g, "") : e.target.value)} />

@@ -5,7 +5,8 @@ import { meQuery } from "@/lib/app";
 import { logEvent, shouldEndSession } from "@/lib/audit";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Menu, Smartphone, ShoppingCart, X } from "lucide-react";
+import { ChevronDown, Menu, Smartphone, ShoppingCart, X } from "lucide-react";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { ShopSelect } from "@/components/ShopSelect";
 import { AttendanceTracker } from "@/components/AttendanceTracker";
 
@@ -49,33 +50,31 @@ function Layout() {
     navigate({ to: "/auth", replace: true });
   }
 
-  const links = [
-    { to: "/home", label: "Home" },
-    { to: "/sell", label: "New Sale" },
-    { to: "/add", label: "Add Product" },
-    { to: "/stock", label: "Stock" },
-    { to: "/sales", label: "Sales History" },
-    { to: "/returns", label: "Returns" },
-    { to: "/shipments", label: "Shipments" },
-    { to: "/web-requests", label: "Website Requests" },
-    { to: "/customers", label: "Customers" },
-    ...(me?.role === "owner" || me?.manager ? [{ to: "/pos-settings", label: "Settings" }, { to: "/categories", label: "Categories" }, { to: "/buyback-prices", label: "Buyback Prices" }] : []),
-    { to: "/find", label: "Find in other shops" },
-    { to: "/transfers", label: "Transfers" },
-    { to: "/suppliers", label: "Suppliers" },
-    { to: "/attendance", label: "Attendance" },
-    { to: "/double-entries", label: "Double entries" },
-    ...(me?.role === "owner" || me?.manager ? [{ to: "/attendance-report", label: "Attendance report" }] : []),
-    ...(me?.role === "owner"
-      ? [
-          { to: "/dashboard", label: "Dashboard" },
-          { to: "/stock-check", label: "Stock Check" },
-          { to: "/staff", label: "Staff" },
-          { to: "/activity", label: "Activity" },
-          { to: "/shops", label: "Shops" },
-        ]
-      : []),
-  ] as const;
+  const owner = me?.role === "owner";
+  const priv = owner || Boolean(me?.manager);
+  type NavLink = { to: string; label: string };
+  // the menu in a few groups instead of one long row of links
+  const groups: { label: string; items: NavLink[] }[] = [
+    { label: "Sales", items: [
+      { to: "/sales", label: "Sales History" }, { to: "/returns", label: "Returns & exchanges" }, { to: "/shipments", label: "Shipments" },
+      { to: "/web-requests", label: "Website requests" }, { to: "/customers", label: "Customers" },
+    ] },
+    { label: "Stock", items: [
+      { to: "/stock", label: "Stock" }, { to: "/add", label: "Add Product" }, { to: "/transfers", label: "Transfers" },
+      { to: "/find", label: "Find in other shops" }, { to: "/double-entries", label: "Double entries" },
+      ...(owner ? [{ to: "/stock-check", label: "Stock Check" }] : []), { to: "/suppliers", label: "Suppliers" },
+    ] },
+    { label: "Team", items: [
+      { to: "/attendance", label: "Attendance" }, ...(priv ? [{ to: "/attendance-report", label: "Attendance report" }] : []),
+      ...(owner ? [{ to: "/staff", label: "Staff" }, { to: "/activity", label: "Activity" }] : []),
+    ] },
+    ...(priv ? [{ label: "Admin", items: [
+      ...(owner ? [{ to: "/dashboard", label: "Dashboard" }] : []), { to: "/pos-settings", label: "Settings" }, { to: "/categories", label: "Categories" },
+      { to: "/buyback-prices", label: "Buyback prices" }, ...(owner ? [{ to: "/shops", label: "Shops" }] : []),
+    ] }] : []),
+  ];
+  const quick: NavLink[] = [{ to: "/home", label: "Home" }, { to: "/sell", label: "New Sale" }, { to: "/stock", label: "Stock" }, { to: "/add", label: "Add Product" }];
+  const isActive = (to: string) => pathname === to || pathname.startsWith(`${to}/`);
 
   return (
     <div className="app-layout min-h-screen bg-background">
@@ -101,27 +100,53 @@ function Layout() {
           </div>
         </div>
         <div className="border-t">
-          <div className="app-container py-2">
-            <Button variant="ghost" className="h-10 lg:hidden" aria-label={menuOpen ? "Close navigation" : "Open navigation"} aria-expanded={menuOpen} aria-controls="app-navigation" onClick={() => setMenuOpen(!menuOpen)}>
-              {menuOpen ? <X /> : <Menu />}<span>Menu</span>
-            </Button>
-            <nav id="app-navigation" aria-label="Main navigation" className={`${menuOpen ? "grid" : "hidden"} grid-cols-1 gap-1 py-2 sm:grid-cols-2 lg:flex lg:flex-wrap lg:py-0`}>
-            {links.map((l) => (
-              <Button asChild variant="ghost" key={l.to} className="h-10 justify-start px-3 text-sm font-medium lg:justify-center">
-              <Link
-                key={l.to}
-                to={l.to}
-                className="text-muted-foreground"
-                activeOptions={{ exact: true }}
-                activeProps={{ className: "bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground" }}
-              >
-                {l.to === "/sell" && <ShoppingCart aria-hidden="true" />}
-                {l.label}
-              </Link>
-              </Button>
-            ))}
+          <div className="app-container flex items-center gap-1 py-1.5">
+            <nav aria-label="Main navigation" className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
+              {quick.map((l) => (
+                <Link key={l.to} to={l.to}
+                  className={`flex h-9 shrink-0 items-center gap-1.5 rounded-lg px-3 text-sm font-medium transition-colors ${l.to === "/sell"
+                    ? (isActive(l.to) ? "bg-primary text-primary-foreground" : "bg-primary/10 text-primary hover:bg-primary/15")
+                    : (isActive(l.to) ? "bg-muted text-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground")}`}>
+                  {l.to === "/sell" && <ShoppingCart className="size-4" aria-hidden="true" />}{l.label}
+                </Link>
+              ))}
+              <span className="mx-1 hidden h-5 w-px shrink-0 bg-border lg:block" />
+              {groups.map((g) => {
+                const on = g.items.some((x) => isActive(x.to)) && !quick.some((q) => isActive(q.to));
+                return (
+                  <DropdownMenu key={g.label}>
+                    <DropdownMenuTrigger className={`hidden h-9 shrink-0 items-center gap-1 rounded-lg px-3 text-sm font-medium outline-none lg:flex ${on ? "bg-muted text-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground"}`}>
+                      {g.label}<ChevronDown className="size-3.5 opacity-60" />
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="start" className="min-w-52">
+                      {g.items.map((x) => (
+                        <DropdownMenuItem key={x.to} asChild className={isActive(x.to) ? "bg-muted font-semibold" : ""}>
+                          <Link to={x.to}>{x.label}</Link>
+                        </DropdownMenuItem>
+                      ))}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                );
+              })}
             </nav>
+            <Button variant="ghost" className="h-9 shrink-0 lg:hidden" aria-label={menuOpen ? "Close menu" : "Open menu"} aria-expanded={menuOpen} aria-controls="app-navigation" onClick={() => setMenuOpen(!menuOpen)}>
+              {menuOpen ? <X /> : <Menu />}<span>More</span>
+            </Button>
           </div>
+          {menuOpen && (
+            <div id="app-navigation" className="app-container grid gap-4 border-t py-3 sm:grid-cols-2 lg:hidden">
+              {groups.map((g) => (
+                <div key={g.label}>
+                  <p className="px-2 pb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{g.label}</p>
+                  <div className="grid grid-cols-2 gap-1">
+                    {g.items.map((x) => (
+                      <Link key={x.to} to={x.to} className={`rounded-lg px-2 py-2 text-sm ${isActive(x.to) ? "bg-primary text-primary-foreground" : "hover:bg-muted"}`}>{x.label}</Link>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </header>
       <main className="app-container min-w-0 py-6">

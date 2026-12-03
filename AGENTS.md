@@ -104,3 +104,7 @@
 
 ## Tracking number only (carrier picked automatically)
 - `guessCarrier(number)` in product-extras.ts: EA…JP → EMS, xx…JP → Japan Post, 11/13 digits → Japan Post, 10 digits → Sagawa, 12 digits → the carrier last chosen on this device (`rj-last-carrier`, saved when staff pick one) else "Other". `TrackingFields` sets it when the number has ≥10 characters (staff can still change it). Payment no longer blocks with "Pick the carrier"; a number without carrier is saved as "Other". `trackingUrl` for Other/unknown = 17track (detects the carrier itself).
+
+## Navigation + payment layout (2026-12-03, owner: "looks clumsy")
+- Top menu: quick links (Home, New Sale, Stock, Add Product) + dropdown groups Sales / Stock / Team / Admin (desktop); "More" opens the same groups on phones. Groups built in `_authenticated/route.tsx`.
+- Payment, Online / post: 1) tracking number (+ camera scan) with carrier chips JP Post / Yamato / Sagawa / Other, auto from `guessCarrier`, 2) "Sold on" platform chips, 3) COD / Paid already with fee chips, 4) Recipient (collapsed; 〒 postal code fills the address from jp-postal-code-api.ttskch.com). With COD the payment-method grid is hidden ("¥X on delivery").
