@@ -41,7 +41,7 @@ function Shipments() {
   const isOwner = me?.role === "owner";
   const { shopId: currentShop } = useCurrentShop();
   const shop = currentShop; // follows the shop picker at the top
-  const [status, setStatus] = useState("open");
+  const [status, setStatus] = useState(""); // owner: show every parcel, delivered too
   const [search, setSearch] = useState("");
   const [edit, setEdit] = useState<Shipment | null>(null);
   const [kind, setKind] = useState<"" | "japan" | "ems">("");
@@ -83,9 +83,9 @@ function Shipments() {
         <h1 className="mr-auto text-2xl font-bold">Shipments ({list.length})</h1>
         <Input className="w-full sm:w-56" placeholder="Search receipt, tracking, name…" value={search} onChange={(e) => setSearch(e.target.value)} />
         <select className="field w-full sm:w-44" aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)}>
+          <option value="">All ({byKind.length})</option>
           <option value="open">Not delivered yet ({byKind.filter((s) => s.status !== "delivered" && s.status !== "returned").length})</option>
           <option value="overdue">Late (over {OVERDUE_DAYS} days) ({byKind.filter((s) => isOverdue(s)).length})</option>
-          <option value="">All ({byKind.length})</option>
           {SHIPMENT_STATUSES.map((s) => <option key={s.value} value={s.value}>{s.label} ({byKind.filter((x) => x.status === s.value).length})</option>)}
         </select>
         <select className="field w-full sm:w-40" aria-label="Type" value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}>
