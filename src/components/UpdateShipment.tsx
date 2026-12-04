@@ -10,7 +10,7 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 export type ShipmentEdit = { id: string; receipt_no: string; status: string; carrier: string | null; tracking_number: string | null; note: string | null };
 
 /** Tracking number + delivery status of an online/COD sale. Used on Shipments and in Sales History. */
-export function UpdateShipment({ shipment, onClose }: { shipment: ShipmentEdit; onClose: () => void }) {
+export function UpdateShipment({ shipment, onClose, onSaved }: { shipment: ShipmentEdit; onClose: () => void; onSaved?: (msg: string) => void }) {
   const qc = useQueryClient();
   const [status, setStatus] = useState(shipment.status);
   const [carrier, setCarrier] = useState(shipment.carrier ?? "");
@@ -19,6 +19,7 @@ export function UpdateShipment({ shipment, onClose }: { shipment: ShipmentEdit; 
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const clean = tracking.toUpperCase().replace(/\s/g, "");
+  const dirty = clean !== (shipment.tracking_number ?? "") || status !== shipment.status || carrier !== (shipment.carrier ?? "") || note !== (shipment.note ?? "");
 
   function onNumber(v: string) {
     setTracking(v);
@@ -32,10 +33,11 @@ export function UpdateShipment({ shipment, onClose }: { shipment: ShipmentEdit; 
     setBusy(false);
     if (error) return setError(/valid tracking/.test(error.message) ? "Check the tracking number (letters, numbers and - only)" : error.message);
     await qc.invalidateQueries({ queryKey: ["shipments"] });
+    onSaved?.(`Saved ${shipment.receipt_no}: ${clean || "no tracking number"} · ${SHIPMENT_STATUSES.find((x) => x.value === status)?.label ?? status}`);
     onClose();
   }
   return (
-    <Dialog open onOpenChange={(o) => { if (!o && !busy) onClose(); }}>
+    <Dialog open onOpenChange={(o) => { if (!o && !busy && (!dirty || window.confirm("Close without saving the tracking number?"))) onClose(); }}>
       <DialogContent className="max-h-[90dvh] overflow-y-auto">
         <DialogTitle>Shipment {shipment.receipt_no}</DialogTitle>
         <div className="space-y-1 text-sm">

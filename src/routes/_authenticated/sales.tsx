@@ -77,6 +77,7 @@ function Sales() {
   const [findMsg, setFindMsg] = useState("");
   const [choices, setChoices] = useState<SaleRow[]>([]);
   const [shipEdit, setShipEdit] = useState<ShipmentEdit | null>(null);
+  const [shipMsg, setShipMsg] = useState("");
   const { data: shipments = {} } = useQuery({
     queryKey: ["shipments", "by-receipt"],
     queryFn: async () => {
@@ -109,6 +110,17 @@ function Sales() {
     },
   });
 
+  // quick date ranges (JST): today, this month 1st → today, last month 1st → last day
+  const todayStr = jstDate(new Date());
+  const ym = todayStr.slice(0, 7);
+  const [yy, mm] = ym.split("-").map(Number);
+  const prev = mm === 1 ? `${yy - 1}-12` : `${yy}-${String(mm - 1).padStart(2, "0")}`;
+  const prevLast = new Date(Date.UTC(Number(prev.slice(0, 4)), Number(prev.slice(5, 7)), 0)).toISOString().slice(0, 10);
+  const periods = [
+    { label: "Today", from: todayStr, to: todayStr },
+    { label: "This month", from: `${ym}-01`, to: todayStr },
+    { label: "Last month", from: `${prev}-01`, to: prevLast },
+  ];
   const staffName = (r: SaleRow) => (r.staff_code && people[r.staff_code]) || people[r.sold_by] || "";
   const q = search.trim().toLowerCase();
   const filtered = rows.filter((r) => {
@@ -213,8 +225,14 @@ function Sales() {
 
       </div>
       <ShopScope />
-      {shipEdit && <UpdateShipment shipment={shipEdit} onClose={() => setShipEdit(null)} />}
-      <SalesToday rows={rows} shopId={shop} online={(id) => Boolean(id && shipments[id])} costs={costs} isOwner={isOwner} />
+      {shipEdit && <UpdateShipment shipment={shipEdit} onClose={() => setShipEdit(null)} onSaved={setShipMsg} />}
+      {shipMsg && <p role="status" className="rounded-lg bg-emerald-50 p-2 text-sm font-semibold text-emerald-800">✓ {shipMsg}</p>}
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Summary dates">
+        {periods.map((pr) => (
+          <Button key={pr.label} size="sm" variant={from === pr.from && to === pr.to ? "default" : "outline"} onClick={() => { setFrom(pr.from); setTo(pr.to); }}>{pr.label}</Button>
+        ))}
+      </div>
+      <SalesToday rows={rows} shopId={shop} online={(id) => Boolean(id && shipments[id])} costs={costs} isOwner={isOwner} from={from} to={to} />
       {finding && !returning && (
         <div className="space-y-3 rounded-xl border-2 border-primary/30 bg-card p-4">
           <p className="font-semibold">Return / exchange — find the sold phone</p>

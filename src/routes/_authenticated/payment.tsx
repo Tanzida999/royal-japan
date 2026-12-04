@@ -94,7 +94,8 @@ function Payment() {
     try { tender = tenderTotals(grand, payments); } catch (e) { issue = e instanceof Error ? e.message : 'Invalid payment'; }
   }
   if (!issue && online && cod && !fee) issue = 'Pick the COD shipping fee';
-  if (!issue && ems && tracking.trim() && !EMS_NUMBER.test(tracking.replace(/\s/g, '').toUpperCase())) issue = 'EMS number looks wrong (2 letters, 9 digits, JP — e.g. EA123456789JP)';
+  // EMS numbers are usually EA123456789JP, but receipts from other post offices / countries differ: only block clearly broken input
+  if (!issue && ems && tracking.trim() && !/^[A-Z0-9-]{8,40}$/.test(tracking.replace(/\s/g, '').toUpperCase())) issue = 'Check the EMS number (letters and numbers only, from the EMS receipt)';
 
   const methods = [
     { name: 'Cash', label: 'Cash', icon: Wallet },
@@ -227,11 +228,11 @@ function Payment() {
               <div className="block space-y-1">
                 <span className="flex items-center gap-2 text-sm font-semibold"><span className="grid size-5 place-items-center rounded-full bg-primary text-[11px] text-primary-foreground">1</span>EMS number <span className="font-normal text-muted-foreground">(scan or type it from the label — can be added later)</span></span>
                 <div className="flex gap-2">
-                <Input aria-label="EMS number" className={`h-12 flex-1 font-mono text-lg uppercase tracking-wider ${tracking && !EMS_NUMBER.test(tracking) ? 'border-amber-500' : tracking ? 'border-emerald-600' : ''}`} placeholder="EA123456789JP" maxLength={13} value={tracking}
+                <Input aria-label="EMS number" className={`h-12 flex-1 font-mono text-lg uppercase tracking-wider ${tracking && !EMS_NUMBER.test(tracking) ? 'border-amber-500' : tracking ? 'border-emerald-600' : ''}`} placeholder="EA123456789JP" maxLength={30} value={tracking}
                   onChange={(e) => setTracking(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))} />
                   <CameraScan label="Scan" title="Scan the EMS barcode" onScan={(c) => setTracking(c.toUpperCase().replace(/[^A-Z0-9]/g, ''))} />
                 </div>
-                {tracking && !EMS_NUMBER.test(tracking) && <span className="block text-xs font-semibold text-amber-700">2 letters + 9 digits + JP (e.g. EA123456789JP)</span>}
+                {tracking && !EMS_NUMBER.test(tracking) && <span className="block text-xs font-semibold text-amber-700">Usually 2 letters + 9 digits + JP (e.g. EA123456789JP) — check it, but you can still save</span>}
                 {tracking && EMS_NUMBER.test(tracking) && <span className="block text-xs font-semibold text-emerald-700">✓ EMS number looks right</span>}
               </div>
               <details className="rounded-lg border px-3 py-2">

@@ -131,3 +131,8 @@
 
 ## Tracking from Sales History
 - `src/components/UpdateShipment.tsx` (moved out of shipments.tsx) is used on Shipments and in Sales History: online sales show "+ Add tracking" (blue, no number yet) or "Edit tracking" on the phone row of the receipt. Camera scan for the label barcode; typing a number on a "Preparing" parcel switches the status to Shipped; carrier required when a number is given (clear message instead of the RPC error).
+
+## Sales summary by dates + safer tracking form (2026-12-04)
+- Sales History: chips Today / This month / Last month set From–to; `SalesToday` takes `from`/`to` and becomes "Sales summary" (title shows the dates; days with sales and per-day average). Use the date boxes for any 1st–31st range.
+- UpdateShipment asks before closing with unsaved changes (tap outside / ✕) and shows "✓ Saved R-… · number · status" in Sales History. Nobody's tracking update had ever been saved before this (all shipments had updated_at = created_at).
+- EMS sale: number only blocked if not 8–40 letters/digits (was strict EA123456789JP); the format is a hint.

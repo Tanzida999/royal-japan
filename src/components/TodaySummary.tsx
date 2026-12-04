@@ -18,12 +18,12 @@ function Tile({ label, value, sub, tone }: { label: string; value: string | numb
   );
 }
 
-function Box({ title, children }: { title: string; children: React.ReactNode }) {
+function Box({ title, children, date }: { title: string; children: React.ReactNode; date?: string }) {
   return (
     <section className="space-y-2 rounded-xl border-2 border-primary/20 bg-card p-3 sm:p-4" aria-label={title}>
       <div className="flex items-baseline justify-between gap-2">
         <h2 className="font-semibold">{title}</h2>
-        <span className="text-xs text-muted-foreground">{new Date().toLocaleDateString("en-GB", { timeZone: "Asia/Tokyo", weekday: "short", day: "numeric", month: "short" })}</span>
+        <span className="text-xs text-muted-foreground">{date ?? new Date().toLocaleDateString("en-GB", { timeZone: "Asia/Tokyo", weekday: "short", day: "numeric", month: "short" })}</span>
       </div>
       {children}
     </section>
@@ -42,18 +42,29 @@ type SaleLike = {
   products?: { storage?: string } | null;
 };
 
-/** Today's sales at a glance (Sales History). Follows the page's shop choice; returns are not counted. */
-export function SalesToday({ rows, shopId, online, costs, isOwner }: {
+const fmtDay = (d: string) => new Date(`${d}T12:00:00+09:00`).toLocaleDateString("en-GB", { timeZone: "Asia/Tokyo", day: "numeric", month: "short", year: "numeric" });
+
+/** Sales summary for a JST date range (default: today). Follows the page's shop choice; returns are not counted. */
+export function SalesToday({ rows, shopId, online, costs, isOwner, from, to }: {
   rows: SaleLike[];
   shopId: string;
   online: (receiptId: string | null) => boolean;
   costs: Record<string, number>;
   isOwner: boolean;
+  from?: string;
+  to?: string;
 }) {
   const today = jstDate(new Date());
+  const a = from || (to ? "0000-01-01" : today);
+  const b = to || (from ? today : today);
+  const isToday = a === today && b === today;
+  const inRange = (iso: string) => { const d = jstDate(iso); return d >= a && d <= b; };
+  const title = isToday ? "Today's sales" : "Sales summary";
+  const dateLabel = isToday ? undefined : a === b ? fmtDay(a) : `${a === "0000-01-01" ? "Start" : fmtDay(a)} – ${fmtDay(b)}`;
   const mine = rows.filter((r) => !shopId || r.shop_id === shopId);
-  const sold = mine.filter((r) => jstDate(r.created_at) === today && !r.returned_at);
-  const returned = mine.filter((r) => r.returned_at && jstDate(r.returned_at) === today);
+  const sold = mine.filter((r) => inRange(r.created_at) && !r.returned_at);
+  const returned = mine.filter((r) => r.returned_at && inRange(r.returned_at));
+  const days = new Set(sold.map((r) => jstDate(r.created_at))).size;
   const amount = sold.reduce((a, r) => a + r.sale_price, 0);
   const receipts = new Set(sold.map((r) => r.receipt_id ?? r.receipt_no)).size;
   const phones = sold.filter((r) => r.product_id);
@@ -67,20 +78,21 @@ export function SalesToday({ rows, shopId, online, costs, isOwner }: {
   const profit = withCost.reduce((a, r) => a + r.sale_price - costs[r.product_id]!, 0);
 
   return (
-    <Box title="Today's sales">
+    <Box title={title} date={dateLabel}>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <Tile label="Sales total" value={yen(amount)} sub={`${receipts} receipt${receipts === 1 ? "" : "s"}`} tone={amount ? "good" : undefined} />
         <Tile label="Phones sold" value={phones.length} sub={others ? `+ ${others} other item${others === 1 ? "" : "s"}` : "no other items"} />
         <Tile label="In store / online" value={yen(amount - onlineAmt)} sub={`online ${yen(onlineAmt)}`} />
         {isOwner
           ? <Tile label="Phone profit" value={yen(profit)} sub={noCost ? `${noCost} phone${noCost === 1 ? "" : "s"} without cost left out` : "sale price − cost"} tone={profit < 0 || noCost ? "warn" : undefined} />
-          : <Tile label="Returns today" value={returned.length} sub={returned.length ? `${yen(returned.reduce((a, r) => a + r.sale_price, 0))} not counted` : "none"} tone={returned.length ? "warn" : undefined} />}
+          : <Tile label={isToday ? "Returns today" : "Returns"} value={returned.length} sub={returned.length ? `${yen(returned.reduce((a, r) => a + r.sale_price, 0))} not counted` : "none"} tone={returned.length ? "warn" : undefined} />}
       </div>
       <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
         {Object.keys(byPay).length === 0
-          ? <span className="text-muted-foreground">No sales yet today.</span>
+          ? <span className="text-muted-foreground">{isToday ? "No sales yet today." : "No sales in these dates."}</span>
           : Object.entries(byPay).sort((a, b) => b[1] - a[1]).map(([k, v]) => <span key={k}><span className="text-muted-foreground">{k}</span> <b>{yen(v)}</b></span>)}
-        {isOwner && returned.length > 0 && <span className="font-semibold text-amber-700">Returned today: {returned.length} ({yen(returned.reduce((a, r) => a + r.sale_price, 0))}) — not counted</span>}
+        {!isToday && days > 0 && <span><span className="text-muted-foreground">Days with sales</span> <b>{days}</b> · <span className="text-muted-foreground">per day</span> <b>{yen(Math.round(sold.reduce((x, r) => x + r.sale_price, 0) / days))}</b></span>}
+        {isOwner && returned.length > 0 && <span className="font-semibold text-amber-700">Returned{isToday ? " today" : ""}: {returned.length} ({yen(returned.reduce((a, r) => a + r.sale_price, 0))}) — not counted</span>}
       </div>
     </Box>
   );
