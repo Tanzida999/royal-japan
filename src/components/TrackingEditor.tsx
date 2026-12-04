@@ -12,7 +12,7 @@ export function TrackButton({ carrier, number }: { carrier: string | null; numbe
   return <Button asChild size="sm" variant="outline"><a href={url} target="_blank" rel="noopener noreferrer"><ExternalLink className="size-4" />Track</a></Button>;
 }
 
-/** Carrier + tracking number inputs (controlled). EMS = Japan Post international (Nepal parcels, chosen in New Sale). */
+/** Carrier + tracking number inputs (controlled). EMS = Japan Post international (any country, chosen in New Sale). */
 export function TrackingFields({ carrier, number, onCarrier, onNumber, noEms }: { carrier: string; number: string; onCarrier: (v: string) => void; onNumber: (v: string) => void; noEms?: boolean }) {
   const ems = carrier === "EMS";
   const n = number.replace(/\s/g, "").toUpperCase();
@@ -33,7 +33,7 @@ export function TrackingFields({ carrier, number, onCarrier, onNumber, noEms }: 
       <div className="grid gap-2 sm:grid-cols-2">
         <select aria-label="Carrier" className="field" value={carrier} onChange={(e) => pick(e.target.value)}>
           <option value="">No shipping</option>
-          {CARRIERS.filter((c) => !noEms || c !== "EMS").map((c) => <option key={c} value={c}>{c === "EMS" ? "EMS (international · Nepal)" : c === "Japan Post" ? "JP Post (日本郵便)" : c}</option>)}
+          {CARRIERS.filter((c) => !noEms || c !== "EMS").map((c) => <option key={c} value={c}>{c === "EMS" ? "EMS (international)" : c === "Japan Post" ? "JP Post (日本郵便)" : c}</option>)}
         </select>
         <Input aria-label="Tracking number" placeholder={ems ? "EMS number e.g. EA123456789JP" : "Tracking number"} value={number} maxLength={40}
           className={ems ? "font-mono uppercase" : undefined} onChange={(e) => onNumber(ems ? e.target.value.toUpperCase().replace(/\s/g, "") : e.target.value)} />

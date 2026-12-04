@@ -21,7 +21,7 @@ import { Input } from '@/components/ui/input';
 import { LoggedInStaff } from '@/components/LoggedInStaff';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 
-const EMS_PLATFORM = 'EMS → Nepal';
+const EMS_PLATFORM = 'EMS (international)';
 
 export const Route = createFileRoute('/_authenticated/payment')({
   head: () => pageMeta('Payment — Royal Japan Register', 'Cash, card, PayPay, bank and COD payments for in-store and online sales.'),
@@ -80,7 +80,7 @@ function Payment() {
   let totals = { subtotal: 0, discount: 0, total: 0, tax: 0, count: 0 };
   let issue = '';
   const online = channel === 'online';
-  // EMS to Nepal: an online/post sale with carrier EMS and the EMS number from the label
+  // EMS (any country): an online/post sale with carrier EMS and the EMS number from the label
   const ems = online && platform === EMS_PLATFORM;
   const shippingFee = online ? fee : 0;
   try {
@@ -94,7 +94,6 @@ function Payment() {
     try { tender = tenderTotals(grand, payments); } catch (e) { issue = e instanceof Error ? e.message : 'Invalid payment'; }
   }
   if (!issue && online && cod && !fee) issue = 'Pick the COD shipping fee';
-  if (!issue && ems && !(name.trim() || customer)) issue = 'Write who the EMS parcel goes to (recipient name)';
   if (!issue && ems && tracking.trim() && !EMS_NUMBER.test(tracking.replace(/\s/g, '').toUpperCase())) issue = 'EMS number looks wrong (2 letters, 9 digits, JP — e.g. EA123456789JP)';
 
   const methods = [
@@ -204,7 +203,7 @@ function Payment() {
           {([
             { key: 'in_store', on: channel === 'in_store', icon: Store, label: 'In store', sub: 'Customer is here', go: () => { setChannel('in_store'); setCod(false); } },
             { key: 'online', on: online && !ems, icon: Truck, label: 'Online / post', sub: 'Japan delivery', go: () => { setChannel('online'); if (ems) { setPlatform(''); setCarrier(''); setTracking(''); } } },
-            { key: 'ems', on: ems, icon: Plane, label: 'EMS → Nepal', sub: 'International', go: () => { setChannel('online'); setPlatform(EMS_PLATFORM); setCarrier('EMS'); setCod(false); setFee(0); if (carrier !== 'EMS') setTracking(''); } },
+            { key: 'ems', on: ems, icon: Plane, label: 'EMS', sub: 'International', go: () => { setChannel('online'); setPlatform(EMS_PLATFORM); setCarrier('EMS'); setCod(false); setFee(0); if (carrier !== 'EMS') setTracking(''); } },
           ] as const).map((t) => (
             <button key={t.key} type="button" aria-pressed={t.on} onClick={t.go}
               className={`flex min-h-20 flex-col items-center justify-center gap-1 rounded-xl border-2 px-1 py-2 text-center transition-colors ${t.on ? 'border-primary bg-primary text-primary-foreground shadow-sm' : 'border-border bg-background hover:border-primary/50'}`}>
@@ -220,25 +219,30 @@ function Payment() {
             <div className="flex items-center gap-3 bg-primary/10 px-4 py-3">
               <span className="grid size-10 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground"><Plane className="size-5" /></span>
               <div>
-                <p className="font-semibold">EMS parcel to Nepal 🇳🇵</p>
-                <p className="text-xs text-muted-foreground">Japan Post international · tracked on the Shipments page</p>
+                <p className="font-semibold">EMS parcel (international)</p>
+                <p className="text-xs text-muted-foreground">Any country · just type or scan the EMS number · tracked on the Shipments page</p>
               </div>
             </div>
             <div className="space-y-4 p-4">
-              <label className="block space-y-1">
-                <span className="flex items-center gap-2 text-sm font-semibold"><span className="grid size-5 place-items-center rounded-full bg-primary text-[11px] text-primary-foreground">1</span>EMS number <span className="font-normal text-muted-foreground">(from the EMS label — can be added later)</span></span>
-                <Input aria-label="EMS number" className={`h-12 font-mono text-lg uppercase tracking-wider ${tracking && !EMS_NUMBER.test(tracking) ? 'border-amber-500' : tracking ? 'border-emerald-600' : ''}`} placeholder="EA123456789JP" maxLength={13} value={tracking}
+              <div className="block space-y-1">
+                <span className="flex items-center gap-2 text-sm font-semibold"><span className="grid size-5 place-items-center rounded-full bg-primary text-[11px] text-primary-foreground">1</span>EMS number <span className="font-normal text-muted-foreground">(scan or type it from the label — can be added later)</span></span>
+                <div className="flex gap-2">
+                <Input aria-label="EMS number" className={`h-12 flex-1 font-mono text-lg uppercase tracking-wider ${tracking && !EMS_NUMBER.test(tracking) ? 'border-amber-500' : tracking ? 'border-emerald-600' : ''}`} placeholder="EA123456789JP" maxLength={13} value={tracking}
                   onChange={(e) => setTracking(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))} />
+                  <CameraScan label="Scan" title="Scan the EMS barcode" onScan={(c) => setTracking(c.toUpperCase().replace(/[^A-Z0-9]/g, ''))} />
+                </div>
                 {tracking && !EMS_NUMBER.test(tracking) && <span className="block text-xs font-semibold text-amber-700">2 letters + 9 digits + JP (e.g. EA123456789JP)</span>}
                 {tracking && EMS_NUMBER.test(tracking) && <span className="block text-xs font-semibold text-emerald-700">✓ EMS number looks right</span>}
-              </label>
-              <div className="space-y-2">
-                <span className="flex items-center gap-2 text-sm font-semibold"><span className="grid size-5 place-items-center rounded-full bg-primary text-[11px] text-primary-foreground">2</span>Who receives it in Nepal</span>
-                <Input aria-label="Recipient name" className={`h-12 ${!name.trim() && !customer ? 'border-amber-500' : ''}`} placeholder="Recipient name — required" value={name} maxLength={100} onChange={(e) => setName(e.target.value)} />
-                <Input aria-label="Recipient phone" className="h-12" type="tel" placeholder="Phone in Nepal (e.g. +977 98…)" value={phone} maxLength={50} onChange={(e) => setPhone(e.target.value)} />
-                <Input aria-label="Address" className="h-12" placeholder="Address in Nepal (city, area)" value={address} maxLength={300} onChange={(e) => setAddress(e.target.value)} />
               </div>
-              <p className="flex items-center gap-2 text-sm"><span className="grid size-5 place-items-center rounded-full bg-primary text-[11px] text-primary-foreground">3</span><span>Choose the payment below and tap <strong>Pay</strong>.</span></p>
+              <details className="rounded-lg border px-3 py-2">
+                <summary className="cursor-pointer text-sm text-muted-foreground">Recipient details (optional)</summary>
+                <div className="mt-2 space-y-2">
+                  <Input aria-label="Recipient name" className="h-12" placeholder="Recipient name" value={name} maxLength={100} onChange={(e) => setName(e.target.value)} />
+                  <Input aria-label="Recipient phone" className="h-12" type="tel" placeholder="Phone (with country code)" value={phone} maxLength={50} onChange={(e) => setPhone(e.target.value)} />
+                  <Input aria-label="Address" className="h-12" placeholder="Address (country, city)" value={address} maxLength={300} onChange={(e) => setAddress(e.target.value)} />
+                </div>
+              </details>
+              <p className="flex items-center gap-2 text-sm"><span className="grid size-5 place-items-center rounded-full bg-primary text-[11px] text-primary-foreground">2</span><span>Choose the payment below and tap <strong>Pay</strong>.</span></p>
             </div>
           </div>
         )}

@@ -118,3 +118,6 @@
 - Each staff row has "✎ Edit": a pop-up for name, sign-in email, staff code, shop, role and full/part time.
 - `updateStaff` takes optional name/email/staff_code. Email changes go to Supabase Auth first (`admin.updateUserById`, email_confirm), then `profiles`; staff code must be unique. Logged as `staff_details_changed`.
 - A new staff code means the old ID card barcode stops working; the page says so. Old receipts keep their snapshot name/code.
+
+## EMS for any country
+- New Sale tile "EMS · International" (platform `EMS (international)`; older sales keep `EMS → Nepal`). Only the EMS number is asked (type or Scan); recipient name/phone/address are optional in a collapsed "Recipient details".
