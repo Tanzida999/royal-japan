@@ -1,5 +1,6 @@
 import { SalesToday } from "@/components/TodaySummary";
 import { ShopScope } from "@/components/ShopScope";
+import { UpdateShipment, type ShipmentEdit } from "@/components/UpdateShipment";
 import { pageMeta } from "@/lib/metadata";
 import { useCurrentShop, settingsQuery } from "@/lib/shop-context";
 import { Link, createFileRoute } from "@tanstack/react-router";
@@ -75,12 +76,13 @@ function Sales() {
   const [findCode, setFindCode] = useState("");
   const [findMsg, setFindMsg] = useState("");
   const [choices, setChoices] = useState<SaleRow[]>([]);
+  const [shipEdit, setShipEdit] = useState<ShipmentEdit | null>(null);
   const { data: shipments = {} } = useQuery({
     queryKey: ["shipments", "by-receipt"],
     queryFn: async () => {
-      const { data, error } = await db.from("shipments").select("receipt_id, status, carrier, tracking_number, platform, cod");
+      const { data, error } = await db.from("shipments").select("id, receipt_id, status, carrier, tracking_number, platform, cod, note");
       if (error) return {}; // database update not run yet
-      return Object.fromEntries((data ?? []).map((x) => [x.receipt_id, x])) as Record<string, { status: string; carrier: string | null; tracking_number: string | null; platform: string | null; cod: boolean }>;
+      return Object.fromEntries((data ?? []).map((x) => [x.receipt_id, x])) as Record<string, { id: string; note: string | null; status: string; carrier: string | null; tracking_number: string | null; platform: string | null; cod: boolean }>;
     },
   });
 
@@ -211,6 +213,7 @@ function Sales() {
 
       </div>
       <ShopScope />
+      {shipEdit && <UpdateShipment shipment={shipEdit} onClose={() => setShipEdit(null)} />}
       <SalesToday rows={rows} shopId={shop} online={(id) => Boolean(id && shipments[id])} costs={costs} isOwner={isOwner} />
       {finding && !returning && (
         <div className="space-y-3 rounded-xl border-2 border-primary/30 bg-card p-4">
@@ -284,7 +287,14 @@ function Sales() {
                           <div className="text-xs font-semibold">{sh ? ["Online", sh.platform, sh.cod ? "COD" : null].filter(Boolean).join(" · ") : "In-store"}</div>
                           {sh && <div className="text-xs text-muted-foreground">{SHIPMENT_STATUSES.find((x) => x.value === sh.status)?.label ?? sh.status}</div>}
                           {number && <div className="font-mono text-xs">{carrier} {number}</div>}
-                          {number && <TrackButton carrier={carrier} number={number} />}
+                          <div className="flex flex-wrap gap-1">
+                            {number && <TrackButton carrier={carrier} number={number} />}
+                            {sh && !r.returned_at && (r.product_id || !rows.some((x) => x.receipt_id === r.receipt_id && x.product_id)) && (
+                              <Button size="sm" variant={sh.tracking_number ? "outline" : "default"} onClick={() => setShipEdit({ id: sh.id, receipt_no: r.receipt_no, status: sh.status, carrier: sh.carrier, tracking_number: sh.tracking_number, note: sh.note })}>
+                                {sh.tracking_number ? "Edit tracking" : "+ Add tracking"}
+                              </Button>
+                            )}
+                          </div>
                         </div>
                       );
                     })()}

@@ -128,3 +128,6 @@
 ## One shop picker (owner: "two places is confusing")
 - Sales History, Shipments, Returns (owner) and Activity no longer have their own shop dropdown; they follow the header picker (`useCurrentShop`, owner can choose "All shops"). `ShopScope` shows "🏪 <shop>" with "Show all shops" / "Back to one shop" (changes the header picker; last single shop in localStorage `rj-last-single-shop`). Managers keep the Returns page dropdown (they have no header picker).
 - Sales History dates are one "From – to" group with Clear.
+
+## Tracking from Sales History
+- `src/components/UpdateShipment.tsx` (moved out of shipments.tsx) is used on Shipments and in Sales History: online sales show "+ Add tracking" (blue, no number yet) or "Edit tracking" on the phone row of the receipt. Camera scan for the label barcode; typing a number on a "Preparing" parcel switches the status to Shipped; carrier required when a number is given (clear message instead of the RPC error).

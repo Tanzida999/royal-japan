@@ -1,15 +1,15 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { meQuery, jstDate, jstDateTime, yen } from "@/lib/app";
 import { useCurrentShop } from "@/lib/shop-context";
 import { ShopScope } from "@/components/ShopScope";
 import { pageMeta } from "@/lib/metadata";
 import { db, SHIPMENT_STATUSES } from "@/lib/catalog";
-import { TrackButton, TrackingFields } from "@/components/TrackingEditor";
+import { TrackButton } from "@/components/TrackingEditor";
+import { UpdateShipment } from "@/components/UpdateShipment";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 
 export const Route = createFileRoute("/_authenticated/shipments")({
   head: () => pageMeta("Shipments — Mobile Shop Manager", "Online and COD orders: tracking numbers and delivery status."),
@@ -117,46 +117,8 @@ function Shipments() {
           </tbody>
         </table>
       </div>
-      {edit && <UpdateShipment shipment={edit} onClose={() => setEdit(null)} />}
+      {edit && <UpdateShipment shipment={{ ...edit, receipt_no: edit.receipts?.receipt_no ?? "" }} onClose={() => setEdit(null)} />}
     </div>
   );
 }
 
-function UpdateShipment({ shipment, onClose }: { shipment: Shipment; onClose: () => void }) {
-  const qc = useQueryClient();
-  const [status, setStatus] = useState(shipment.status);
-  const [carrier, setCarrier] = useState(shipment.carrier ?? "");
-  const [tracking, setTracking] = useState(shipment.tracking_number ?? "");
-  const [note, setNote] = useState(shipment.note ?? "");
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  async function save() {
-    setBusy(true); setError("");
-    const { error } = await db.rpc("update_shipment", { _id: shipment.id, _status: status, _carrier: carrier, _tracking_number: tracking, _note: note });
-    setBusy(false);
-    if (error) return setError(error.message);
-    await qc.invalidateQueries({ queryKey: ["shipments"] });
-    onClose();
-  }
-  return (
-    <Dialog open onOpenChange={(o) => { if (!o && !busy) onClose(); }}>
-      <DialogContent>
-        <DialogTitle>Shipment {shipment.receipts?.receipt_no}</DialogTitle>
-        <label className="space-y-1 text-sm">Status
-          <select className="field" aria-label="Shipment status" value={status} onChange={(e) => setStatus(e.target.value)}>
-            {SHIPMENT_STATUSES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
-          </select>
-        </label>
-        <div className="space-y-1 text-sm">Carrier and tracking number
-          <TrackingFields carrier={carrier} number={tracking} onCarrier={setCarrier} onNumber={setTracking} />
-        </div>
-        <Input aria-label="Note" placeholder="Note (optional)" value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} />
-        {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-        <div className="flex justify-end gap-2">
-          <Button variant="outline" disabled={busy} onClick={onClose}>Cancel</Button>
-          <Button disabled={busy} onClick={() => void save()}>{busy ? "Saving…" : "Save"}</Button>
-        </div>
-      </DialogContent>
-    </Dialog>
-  );
-}
