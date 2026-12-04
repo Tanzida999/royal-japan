@@ -61,7 +61,10 @@ export function SalesToday({ rows, shopId, online, costs, isOwner }: {
   const onlineAmt = sold.filter((r) => online(r.receipt_id)).reduce((a, r) => a + r.sale_price, 0);
   const byPay: Record<string, number> = {};
   for (const r of sold) byPay[r.payment || "Other"] = (byPay[r.payment || "Other"] ?? 0) + r.sale_price;
-  const profit = phones.reduce((a, r) => a + r.sale_price - (costs[r.product_id] ?? 0), 0);
+  // phones without a cost (¥0 / missing) would show the whole price as profit, so they are left out and counted
+  const withCost = phones.filter((r) => (costs[r.product_id] ?? 0) > 0);
+  const noCost = phones.length - withCost.length;
+  const profit = withCost.reduce((a, r) => a + r.sale_price - costs[r.product_id]!, 0);
 
   return (
     <Box title="Today's sales">
@@ -70,7 +73,7 @@ export function SalesToday({ rows, shopId, online, costs, isOwner }: {
         <Tile label="Phones sold" value={phones.length} sub={others ? `+ ${others} other item${others === 1 ? "" : "s"}` : "no other items"} />
         <Tile label="In store / online" value={yen(amount - onlineAmt)} sub={`online ${yen(onlineAmt)}`} />
         {isOwner
-          ? <Tile label="Phone profit" value={yen(profit)} sub="sale price − cost" tone={profit < 0 ? "warn" : undefined} />
+          ? <Tile label="Phone profit" value={yen(profit)} sub={noCost ? `${noCost} phone${noCost === 1 ? "" : "s"} without cost left out` : "sale price − cost"} tone={profit < 0 || noCost ? "warn" : undefined} />
           : <Tile label="Returns today" value={returned.length} sub={returned.length ? `${yen(returned.reduce((a, r) => a + r.sale_price, 0))} not counted` : "none"} tone={returned.length ? "warn" : undefined} />}
       </div>
       <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
