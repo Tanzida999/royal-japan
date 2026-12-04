@@ -96,14 +96,36 @@ export const sendStaffReset = createServerFn({ method: "POST" })
 
 export const updateStaff = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ id: z.string().uuid(), shop_id: z.string().uuid(), role: roleEnum }).parse(d))
+  .inputValidator((d: unknown) => z.object({
+    id: z.string().uuid(), shop_id: z.string().uuid(), role: roleEnum,
+    name: z.string().trim().min(1, "Name is required").max(100).optional(),
+    email: z.string().trim().toLowerCase().email("Enter a valid email").max(255).optional(),
+    staff_code: z.string().transform(normalizeStaffCode).refine((s) => STAFF_CODE_RE.test(s), "Staff code: 3–20 letters, numbers or -").optional(),
+  }).parse(d))
   .handler(async ({ data, context }) => {
     await assertOwner(context);
     if (data.id === context.userId && data.role !== "owner") throw new Error("You cannot remove your own owner role");
     const a = await admin();
     const { data: before } = await a.from("user_roles").select("role").eq("user_id", data.id);
-    const { error: pe } = await a.from("profiles").update({ shop_id: data.shop_id }).eq("id", data.id);
+    const { data: old } = await a.from("profiles").select("name, email, staff_code").eq("id", data.id).maybeSingle();
+    if (!old) throw new Error("Account not found");
+    const patch: { shop_id: string; name?: string; email?: string; staff_code?: string } = { shop_id: data.shop_id };
+    if (data.name && data.name !== old.name) patch.name = data.name;
+    if (data.staff_code && data.staff_code !== old.staff_code) {
+      const { data: taken } = await a.from("profiles").select("id").eq("staff_code", data.staff_code).neq("id", data.id).maybeSingle();
+      if (taken) throw new Error("That staff code is already used");
+      patch.staff_code = data.staff_code;
+    }
+    if (data.email && data.email !== (old.email ?? "").toLowerCase()) {
+      // sign-in email: change it in Auth first so the profile never shows an email they cannot log in with
+      const { error: ee } = await a.auth.admin.updateUserById(data.id, { email: data.email, email_confirm: true });
+      if (ee) throw new Error(/already|registered|exists/i.test(ee.message) ? "Another account already uses that email" : ee.message);
+      patch.email = data.email;
+    }
+    const { error: pe } = await a.from("profiles").update(patch).eq("id", data.id);
     if (pe) throw new Error(pe.message);
+    const changed = Object.keys(patch).filter((k) => k !== "shop_id");
+    if (changed.length) await log(context.userId, null, "staff_details_changed", data.id, { fields: changed, ...(patch.email ? { old_email: old.email, new_email: patch.email } : {}) });
     const want = rolesFor(data.role) as readonly string[];
     const have = (before ?? []).map((r) => r.role as string);
     const remove = have.filter((r) => !want.includes(r));

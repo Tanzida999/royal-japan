@@ -71,7 +71,36 @@ function StaffPage() {
   const [find, setFind] = useState("");
   const fq = find.trim().toLowerCase();
   const shown = !fq ? staff : staff.filter((s) => [s.name, s.staff_code, s.email, s.role, s.employment_type === "part_time" ? "part time" : "full time", shopName(s.shop_id)].join(" ").toLowerCase().includes(fq));
-  const [edit, setEdit] = useState<{ id: string; shop_id: string; role: Role } | null>(null);
+  type Edit = { id: string; name: string; email: string; staff_code: string; shop_id: string; role: Role; employment_type: string };
+  const [edit, setEdit] = useState<Edit | null>(null);
+  const [editOrig, setEditOrig] = useState<Edit | null>(null);
+  const [editMsg, setEditMsg] = useState("");
+  function openEdit(s: StaffRow) {
+    const e: Edit = { id: s.id, name: s.name, email: s.email ?? "", staff_code: s.staff_code, shop_id: s.shop_id ?? shops[0]?.id ?? "", role: s.role === "—" ? "staff" : s.role, employment_type: s.employment_type ?? "full_time" };
+    setEdit(e); setEditOrig(e); setEditMsg("");
+  }
+  async function saveEdit(ev: React.FormEvent) {
+    ev.preventDefault();
+    if (!edit || !editOrig) return;
+    const code = normalizeStaffCode(edit.staff_code);
+    if (!edit.name.trim()) return setEditMsg("Name is required");
+    if (!/^\S+@\S+\.\S+$/.test(edit.email.trim())) return setEditMsg("Enter a valid email");
+    if (!STAFF_CODE_RE.test(code)) return setEditMsg("Staff code: 3–20 letters, numbers or -");
+    if (staff.some((x) => x.id !== edit.id && x.staff_code === code)) return setEditMsg("That staff code is already used");
+    if (edit.email.trim().toLowerCase() !== editOrig.email.toLowerCase() && !confirm(`Change the sign-in email to ${edit.email.trim()}? From now on ${edit.name.trim()} signs in with the new email (same password).`)) return;
+    setEditMsg(""); setBusy(true);
+    try {
+      await update({ data: { id: edit.id, shop_id: edit.shop_id, role: edit.role, name: edit.name.trim(), email: edit.email.trim(), staff_code: code } });
+      if (edit.employment_type !== editOrig.employment_type) {
+        const { error } = await db.rpc("set_employment_type", { _staff_id: edit.id, _type: edit.employment_type });
+        if (error) throw error;
+      }
+      setNotice(`Saved ${edit.name.trim()}${code !== editOrig.staff_code ? ". The staff code changed, so print a new ID card." : ""}`);
+      setEdit(null); setEditOrig(null);
+      qc.invalidateQueries({ queryKey: ["staff"] }); qc.invalidateQueries({ queryKey: ["staff-types"] }); qc.invalidateQueries({ queryKey: ["me"] });
+    } catch (err) { setEditMsg(err instanceof Error ? err.message : "Could not save"); }
+    finally { setBusy(false); }
+  }
   const nextCode = `STF-${String(staff.length + 1).padStart(3, "0")}`;
 
   async function run(label: string, fn: () => Promise<unknown>) {
@@ -171,6 +200,44 @@ function StaffPage() {
         </form>
         </div>
       )}
+      {edit && editOrig && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/50 p-4" role="dialog" aria-modal="true" aria-label={`Edit ${editOrig.name}`}>
+          <form onSubmit={saveEdit} className="w-full max-w-lg space-y-4 rounded-xl border-2 border-primary/30 bg-card p-5 shadow-xl">
+            <div className="flex items-start justify-between gap-2">
+              <p className="text-lg font-semibold">Edit {editOrig.name}</p>
+              <span className="font-mono text-xs text-muted-foreground">{editOrig.staff_code}</span>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <F label="Name"><Input autoFocus value={edit.name} maxLength={100} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></F>
+              <F label="Sign-in email"><Input type="email" value={edit.email} onChange={(e) => setEdit({ ...edit, email: e.target.value })} /></F>
+              <F label="Staff code"><Input className="font-mono" value={edit.staff_code} maxLength={20} onChange={(e) => setEdit({ ...edit, staff_code: e.target.value.toUpperCase() })} /></F>
+              <F label="Shop">
+                <select className="field" value={edit.shop_id} onChange={(e) => setEdit({ ...edit, shop_id: e.target.value })}>
+                  {shops.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+                </select>
+              </F>
+              <F label="Role">
+                <select className="field" value={edit.role} disabled={edit.id === me?.id} onChange={(e) => setEdit({ ...edit, role: e.target.value as Role })}>
+                  <option value="staff">staff</option><option value="manager">manager</option><option value="owner">owner</option>
+                </select>
+              </F>
+              <F label="Type">
+                <select className="field" value={edit.employment_type} onChange={(e) => setEdit({ ...edit, employment_type: e.target.value })}>
+                  <option value="full_time">Full time</option><option value="part_time">Part time</option>
+                </select>
+              </F>
+            </div>
+            {edit.email.trim().toLowerCase() !== editOrig.email.toLowerCase() && <p className="text-xs text-muted-foreground">They will sign in with the new email. Their password stays the same.</p>}
+            {normalizeStaffCode(edit.staff_code) !== editOrig.staff_code && <p className="text-xs text-muted-foreground">A new staff code means their old ID card barcode stops working. Print a new card after saving.</p>}
+            <p className="text-xs text-muted-foreground">Old receipts keep the name and code they were printed with.</p>
+            {editMsg && <p role="alert" className="text-sm font-semibold text-destructive">{editMsg}</p>}
+            <div className="flex flex-wrap gap-2">
+              <Button type="submit" disabled={busy}>{busy ? "Saving…" : "Save changes"}</Button>
+              <Button type="button" variant="ghost" onClick={() => { setEdit(null); setEditOrig(null); }}>Cancel</Button>
+            </div>
+          </form>
+        </div>
+      )}
       <div className="flex flex-wrap items-center gap-2">
         <Input className="w-full sm:w-72" placeholder="Search name, staff code, email, shop…" value={find} onChange={(e) => setFind(e.target.value)} aria-label="Search staff" />
         {find && <span className="text-sm text-muted-foreground">{shown.length} of {staff.length}</span>}
@@ -186,35 +253,14 @@ function StaffPage() {
               <tr key={s.id} className={`border-t ${s.disabled ? "opacity-60" : ""}`}>
                 <td className="p-2 font-mono">{s.staff_code}</td>
                 <td className="p-2">{s.name}<div className="text-xs text-muted-foreground">{s.email}</div></td>
-                {edit?.id === s.id ? (
-                  <>
-                    <td className="p-2">
-                      <select className="field" value={edit.role} onChange={(e) => setEdit({ ...edit, role: e.target.value as Role })}>
-                        <option value="staff">staff</option><option value="manager">manager</option><option value="owner">owner</option>
-                      </select>
-                    </td>
-                    <td className="p-2"><TypeSelect s={s} /></td>
-                    <td className="p-2">
-                      <select className="field" value={edit.shop_id} onChange={(e) => setEdit({ ...edit, shop_id: e.target.value })}>
-                        {shops.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
-                      </select>
-                    </td>
-                  </>
-                ) : (
-                  <><td className="p-2">{s.role}</td><td className="p-2"><TypeSelect s={s} /></td><td className="p-2">{shopName(s.shop_id)}</td></>
-                )}
+                <td className="p-2">{s.role}</td><td className="p-2"><TypeSelect s={s} /></td><td className="p-2">{shopName(s.shop_id)}</td>
                 <td className="p-2">{s.disabled ? <span className="font-semibold text-destructive">Disabled</span> : "Active"}</td>
                 <td className="p-2">
                   <div className="flex flex-wrap gap-1">
-                    {edit?.id === s.id ? (
+                    {(
                       <>
-                        <Button size="sm" disabled={busy} onClick={() => run("Saved", async () => { await update({ data: edit }); setEdit(null); })}>Save</Button>
-                        <Button size="sm" variant="outline" onClick={() => setEdit(null)}>Cancel</Button>
-                      </>
-                    ) : (
-                      <>
+                        <Button size="sm" onClick={() => openEdit(s)}>✎ Edit</Button>
                         <Button size="sm" variant="outline" onClick={() => setCard(s)}>ID card</Button>
-                        <Button size="sm" variant="outline" onClick={() => setEdit({ id: s.id, shop_id: s.shop_id ?? shops[0]?.id ?? "", role: s.role === "—" ? "staff" : s.role })}>Change shop/role</Button>
                         <Button size="sm" variant="outline" disabled={busy} onClick={() => run(`Invite re-sent to ${s.email ?? s.name}`, () => resend({ data: { id: s.id } }))}>Resend invite</Button>
                         <Button size="sm" variant="outline" disabled={busy} onClick={() => run(`Reset email sent to ${s.email ?? s.name}. Only the newest email's link works, for 1 hour.`, () => reset({ data: { id: s.id } }))}>Send reset</Button>
                         {s.id !== me?.id && !s.disabled && <Button size="sm" variant="outline" disabled={busy} onClick={() => { setPwFor({ id: s.id, name: s.name }); setTempPw(""); }}>Set password</Button>}

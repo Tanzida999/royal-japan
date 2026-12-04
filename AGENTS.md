@@ -113,3 +113,8 @@
 - styles.css phone block (≤639px): one-column grids can't overflow (`.grid` without unprefixed grid-cols → minmax(0,1fr)); inputs 16px (no iOS zoom); `main` never scrolls sideways; every `main table` becomes cards (thead hidden, each td shows `data-label`), except `table.keep-table` (bulk Add Product). The layout (`_authenticated/route.tsx`) fills `data-label` from the header cells with a MutationObserver.
 - Phone header: icon logo, shop picker, initial → My account; nav = 5 tabs (Home, Sale, Stock, Add, More); More opens the grouped menu + Logout.
 - Audit trick: open the app in a tab, replace the page with 390px iframes of each route (same origin, logged in) and measure scrollWidth / elements wider than the screen.
+
+## Staff → Edit (owner)
+- Each staff row has "✎ Edit": a pop-up for name, sign-in email, staff code, shop, role and full/part time.
+- `updateStaff` takes optional name/email/staff_code. Email changes go to Supabase Auth first (`admin.updateUserById`, email_confirm), then `profiles`; staff code must be unique. Logged as `staff_details_changed`.
+- A new staff code means the old ID card barcode stops working; the page says so. Old receipts keep their snapshot name/code.
