@@ -121,3 +121,6 @@
 
 ## EMS for any country
 - New Sale tile "EMS · International" (platform `EMS (international)`; older sales keep `EMS → Nepal`). Only the EMS number is asked (type or Scan); recipient name/phone/address are optional in a collapsed "Recipient details".
+
+## Today summaries (Sales History + Stock)
+- `src/components/TodaySummary.tsx`: `SalesToday` (sales total + receipts, phones sold + other items, in-store vs online, phone profit for owner / returns for staff, amount per payment method) from the page's sales rows; `StockToday` (added today, sold today, in stock now + selling value, stock cost for owner / returned today for staff, in transit, in repair). Both follow the page's shop choice and JST day; returned sales are not counted.

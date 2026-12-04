@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PrintLabel, type LabelData, printLabels } from "@/components/PrintLabel";
 import { RepairBox } from "@/components/ReturnsRepairs";
+import { StockToday } from "@/components/TodaySummary";
 
 export const Route = createFileRoute("/_authenticated/stock")({
   head: () => pageMeta("Stock — Mobile Shop Manager", "View available and in-transit phone inventory at the current shop."),
@@ -105,6 +106,7 @@ function Stock() {
         <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" checked={hasTracking} onChange={(e) => setHasTracking(e.target.checked)} />Has tracking</label>
 
       </div>
+      <StockToday rows={rows} shopId={shop ?? ""} costs={costs} isOwner={isOwner} />
       <div className="overflow-x-auto rounded-xl border bg-card">
         <table className="w-full text-sm">
           <thead className="bg-muted text-left">

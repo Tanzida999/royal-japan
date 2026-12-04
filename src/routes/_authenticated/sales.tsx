@@ -1,3 +1,4 @@
+import { SalesToday } from "@/components/TodaySummary";
 import { pageMeta } from "@/lib/metadata";
 import { useCurrentShop, settingsQuery } from "@/lib/shop-context";
 import { Link, createFileRoute } from "@tanstack/react-router";
@@ -11,7 +12,7 @@ import { receiptView } from "@/lib/receipt";
 import { logEvent } from "@/lib/audit";
 import { ReceiptActions } from "@/components/ReceiptActions";
 import { Receipt, type ReceiptData } from "@/components/Receipt";
-import { salesRowsQuery, todaySales } from "@/lib/sales-history";
+import { salesRowsQuery } from "@/lib/sales-history";
 import { db, SHIPMENT_STATUSES } from "@/lib/catalog";
 import { TrackButton } from "@/components/TrackingEditor";
 import { ReturnSaleBox, type ReturnableSale } from "@/components/ReturnsRepairs";
@@ -85,7 +86,6 @@ function Sales() {
   });
 
   const { data: rows = [], isLoading, error: salesError } = useQuery(salesRowsQuery(me?.id ?? "", shop));
-  const today = todaySales(rows, shop, jstDate(new Date()));
   const { data: people = {} } = useQuery({
     queryKey: ["people"],
     queryFn: async () => {
@@ -213,7 +213,7 @@ function Sales() {
         <Input type="date" className="w-full sm:w-40" value={to} onChange={(e) => setTo(e.target.value)} aria-label="To date" />
 
       </div>
-      <p className="text-sm text-muted-foreground">Today: <span className="font-semibold text-foreground">{today.count} sales · {today.phones} phones · {yen(today.amount)}</span></p>
+      <SalesToday rows={rows} shopId={shop} online={(id) => Boolean(id && shipments[id])} costs={costs} isOwner={isOwner} />
       {finding && !returning && (
         <div className="space-y-3 rounded-xl border-2 border-primary/30 bg-card p-4">
           <p className="font-semibold">Return / exchange — find the sold phone</p>
