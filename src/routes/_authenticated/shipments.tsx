@@ -72,6 +72,8 @@ function Shipments() {
   // Live status from Japan Post (incl. EMS) for the parcels on screen; delivered / problem saved automatically
   const liveTargets = list.filter((s) => s.tracking_number && (s.carrier === "Japan Post" || s.carrier === "EMS")).slice(0, 40);
   const { live, liveLoading, refreshLive } = useParcelLive(liveTargets);
+  const byKind = rows.filter((s) => kind === "ems" ? isEms(s) : kind === "japan" ? !isEms(s) : true);
+  const hiddenDone = status === "open" ? byKind.filter((s) => s.status === "delivered" || s.status === "returned").length : 0;
   const overdue = rows.filter((s) => isOverdue(s)).length;
   const codOpen = rows.filter((s) => s.cod && s.status !== "delivered" && s.status !== "returned").reduce((a, s) => a + s.cod_amount, 0);
 
@@ -81,10 +83,10 @@ function Shipments() {
         <h1 className="mr-auto text-2xl font-bold">Shipments ({list.length})</h1>
         <Input className="w-full sm:w-56" placeholder="Search receipt, tracking, name…" value={search} onChange={(e) => setSearch(e.target.value)} />
         <select className="field w-full sm:w-44" aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)}>
-          <option value="open">Not delivered yet</option>
-          <option value="overdue">Late (over {OVERDUE_DAYS} days)</option>
-          <option value="">All statuses</option>
-          {SHIPMENT_STATUSES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+          <option value="open">Not delivered yet ({byKind.filter((s) => s.status !== "delivered" && s.status !== "returned").length})</option>
+          <option value="overdue">Late (over {OVERDUE_DAYS} days) ({byKind.filter((s) => isOverdue(s)).length})</option>
+          <option value="">All ({byKind.length})</option>
+          {SHIPMENT_STATUSES.map((s) => <option key={s.value} value={s.value}>{s.label} ({byKind.filter((x) => x.status === s.value).length})</option>)}
         </select>
         <select className="field w-full sm:w-40" aria-label="Type" value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}>
           <option value="">Japan + EMS</option>
@@ -94,6 +96,12 @@ function Shipments() {
         {liveTargets.length > 0 && <Button variant="outline" disabled={liveLoading} onClick={() => void refreshLive()}>{liveLoading ? "Checking…" : "↻ Live status"}</Button>}
       </div>
       <ShopScope />
+      {hiddenDone > 0 && (
+        <p className="text-sm text-muted-foreground">
+          Showing parcels not delivered yet. <strong className="text-foreground">{hiddenDone} delivered</strong> {hiddenDone === 1 ? "is" : "are"} hidden —{" "}
+          <button type="button" className="font-semibold text-primary hover:underline" onClick={() => setStatus("")}>show all {byKind.length}</button>
+        </p>
+      )}
       <p className="text-sm text-muted-foreground">
         {overdue > 0 && <span className="font-semibold text-destructive">{overdue} late shipment{overdue > 1 ? "s" : ""} · </span>}
         COD still to collect: <span className="font-semibold text-foreground">{yen(codOpen)}</span>
