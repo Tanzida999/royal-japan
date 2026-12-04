@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { SendToShop } from "@/components/SendToShop";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
@@ -107,6 +108,7 @@ function ProductDetail() {
             setMsg({ ok: true, text: extra.show_on_website ? "Hidden from kaitorinihon.jp." : "Shown on kaitorinihon.jp again." });
           }}>{extra.show_on_website ? "✓ On kaitorinihon.jp (automatic) — hide" : "Hidden from website — show again"}</Button>
         )}
+        {p.status === "in_stock" && (privileged || (me?.shop_id != null && me.shop_id === p.current_shop_id)) && <SendToShop productId={p.id} code={p.product_code} fromShopId={p.current_shop_id} size="default" label="Send to another shop" />}
         {(p.status === "in_stock" || privileged) && <BookingBox productId={p.id} canBook={p.status === "in_stock" && (privileged || (me?.shop_id != null && me.shop_id === p.current_shop_id))} />}
         {editing && <EditProduct product={p} onClose={() => setEditing(false)} onSaved={() => setMsg({ ok: true, text: "Details updated. Reprint the label if needed." })} />}
       </div>

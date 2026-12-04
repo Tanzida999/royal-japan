@@ -24,6 +24,8 @@ type T = {
   status: string;
   requested_by: string;
   reject_reason: string | null;
+  note?: string | null;
+  accepted_by?: string | null;
   created_at: string;
   accepted_at: string | null;
   received_at: string | null;
@@ -54,7 +56,7 @@ function Transfers() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("transfers")
-        .select("id, product_id, from_shop_id, to_shop_id, status, requested_by, reject_reason, created_at, accepted_at, received_at, cancel_reason, cancelled_at, products(product_code, imei, imei2, status, current_shop_id, storage, color, models(brand, model))")
+        .select("id, product_id, from_shop_id, to_shop_id, status, requested_by, accepted_by, note, reject_reason, created_at, accepted_at, received_at, cancel_reason, cancelled_at, products(product_code, imei, imei2, status, current_shop_id, storage, color, models(brand, model))")
         .order("created_at", { ascending: false });
       if (error) throw error;
       return data as unknown as T[];
@@ -200,12 +202,13 @@ function Row({ t, phone, shopName, children, limit, now, after, sale }: { limit:
           <span className="ml-2 rounded bg-muted px-2 py-0.5 text-xs font-semibold">{t.status}</span>
         </div>
         <div className="text-xs text-muted-foreground">
-          {shopName(t.from_shop_id)} → {shopName(t.to_shop_id)} · requested {jstDateTime(t.created_at)}
-          {t.accepted_at && ` · ${t.status === "rejected" ? "rejected" : "accepted"} ${jstDateTime(t.accepted_at)}`}
+          {shopName(t.from_shop_id)} → {shopName(t.to_shop_id)} · {t.accepted_by && t.accepted_by === t.requested_by && t.status !== "rejected" ? "sent" : "requested"} {jstDateTime(t.created_at)}
+          {t.accepted_at && !(t.accepted_by && t.accepted_by === t.requested_by) && ` · ${t.status === "rejected" ? "rejected" : "accepted"} ${jstDateTime(t.accepted_at)}`}
           {t.received_at && ` · received ${jstDateTime(t.received_at)}`}
           {t.reject_reason && ` · reason: ${t.reject_reason}`}
           {t.cancel_reason && ` · cancellation: ${t.cancel_reason} · ${jstDateTime(t.cancelled_at ?? t.created_at)}`}
         </div>
+        {t.note && <div className="mt-1 rounded bg-amber-50 px-2 py-1 text-xs text-amber-950">📝 {t.note}</div>}
         {after === "sold" && (
           <div className="mt-1 text-xs font-semibold text-emerald-700">
             Now: ✓ Sold{sale ? ` ${jstDateTime(sale.created_at)} · ${new Intl.NumberFormat("ja-JP", { style: "currency", currency: "JPY" }).format(sale.sale_price)}${sale.receipt_no ? ` · ${sale.receipt_no}` : ""}${sale.shop_id ? ` · ${shopName(sale.shop_id)}` : ""}` : ""}

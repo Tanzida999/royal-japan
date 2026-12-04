@@ -14,6 +14,7 @@ import { Input } from "@/components/ui/input";
 import { PrintLabel, type LabelData, printLabels } from "@/components/PrintLabel";
 import { RepairBox } from "@/components/ReturnsRepairs";
 import { StockToday } from "@/components/TodaySummary";
+import { SendToShop } from "@/components/SendToShop";
 
 export const Route = createFileRoute("/_authenticated/stock")({
   head: () => pageMeta("Stock — Mobile Shop Manager", "View available and in-transit phone inventory at the current shop."),
@@ -160,6 +161,7 @@ function Stock() {
                   >
                     Label
                   </Button>
+                  {canActOn(r) && r.status === "in_stock" && <div className="mt-1"><SendToShop productId={r.id} code={r.product_code} fromShopId={r.current_shop_id} /></div>}
                 </td>
               </tr>
             ))}

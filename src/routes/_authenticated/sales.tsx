@@ -241,6 +241,41 @@ function Sales() {
         ))}
       </div>
       <SalesToday rows={rows} shopId={shop} online={(id) => Boolean(id && shipments[id])} costs={costs} isOwner={isOwner} from={from} to={to} />
+      {(() => {
+        // Each staff's sales per day (owner/manager: everyone; staff: only their own). Dates: the From–to boxes, else this month.
+        const a0 = from || `${ym}-01`, b0 = to || todayStr;
+        const mine = rows.filter((r) => !r.returned_at && (!shop || r.shop_id === shop) && (canFixDate || r.sold_by === me?.id || (!!me?.staff_code && r.staff_code === me.staff_code)))
+          .filter((r) => { const d = jstDate(r.created_at); return d >= a0 && d <= b0; });
+        if (!mine.length) return null;
+        const names = [...new Set(mine.map((r) => staffName(r) || r.staff_code || "?"))].sort();
+        const days = [...new Set(mine.map((r) => jstDate(r.created_at)))].sort().reverse();
+        const cell: Record<string, { amt: number; phones: number; rc: Set<string> }> = {};
+        for (const r of mine) {
+          const k = `${jstDate(r.created_at)}|${staffName(r) || r.staff_code || "?"}`;
+          const c = (cell[k] ??= { amt: 0, phones: 0, rc: new Set() });
+          c.amt += r.sale_price; if (r.product_id) c.phones += 1; c.rc.add(r.receipt_id ?? r.receipt_no);
+        }
+        const tot = (n: string) => days.reduce((x, d) => x + (cell[`${d}|${n}`]?.amt ?? 0), 0);
+        return (
+          <details className="rounded-xl border bg-card p-3" open={!canFixDate}>
+            <summary className="cursor-pointer font-semibold">{canFixDate ? "Each staff — sales per day" : "My sales per day"} <span className="text-xs font-normal text-muted-foreground">({a0} – {b0})</span></summary>
+            <div className="mt-2 overflow-x-auto">
+              <table className="keep-table w-full text-sm">
+                <thead className="bg-muted text-left"><tr><th className="p-2">Day</th>{names.map((n) => <th key={n} className="p-2 text-right">{n}</th>)}</tr></thead>
+                <tbody>
+                  {days.map((d) => (
+                    <tr key={d} className="border-t">
+                      <td className="p-2 whitespace-nowrap">{d.slice(5).replace("-", "/")}</td>
+                      {names.map((n) => { const c = cell[`${d}|${n}`]; return <td key={n} className="p-2 text-right">{c ? <><b>{yen(c.amt)}</b><div className="text-xs text-muted-foreground">{c.rc.size} receipt{c.rc.size === 1 ? "" : "s"} · {c.phones} phone{c.phones === 1 ? "" : "s"}</div></> : <span className="text-muted-foreground">—</span>}</td>; })}
+                    </tr>
+                  ))}
+                  <tr className="border-t-2 font-semibold"><td className="p-2">Total</td>{names.map((n) => <td key={n} className="p-2 text-right">{yen(tot(n))}</td>)}</tr>
+                </tbody>
+              </table>
+            </div>
+          </details>
+        );
+      })()}
       {finding && !returning && (
         <div className="space-y-3 rounded-xl border-2 border-primary/30 bg-card p-4">
           <p className="font-semibold">Return / exchange — find the sold phone</p>
