@@ -1,8 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
-import { useServerFn } from "@tanstack/react-start";
-import { trackParcels, type TrackResult } from "@/lib/tracking.functions";
+import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { LiveStatus, useParcelLive } from "@/components/LiveStatus";
 import { meQuery, jstDate, jstDateTime, yen } from "@/lib/app";
 import { useCurrentShop } from "@/lib/shop-context";
 import { ShopScope } from "@/components/ShopScope";
@@ -47,8 +46,6 @@ function Shipments() {
   const [edit, setEdit] = useState<Shipment | null>(null);
   const [kind, setKind] = useState<"" | "japan" | "ems">("");
   const [openLive, setOpenLive] = useState<string | null>(null);
-  const qc = useQueryClient();
-  const track = useServerFn(trackParcels);
 
   const { data: rows = [], isLoading, error } = useQuery({
     queryKey: ["shipments", shop],
@@ -72,30 +69,9 @@ function Shipments() {
     if (!q) return true;
     return [s.receipts?.receipt_no, s.tracking_number, s.recipient_name, s.recipient_phone, s.platform, ...(s.receipts?.items ?? []).map((i) => `${i.model} ${i.imei}`)].join(" ").toLowerCase().includes(q);
   });
-  // Live status from Japan Post (incl. EMS) for the parcels on screen; refreshed every 10 minutes
+  // Live status from Japan Post (incl. EMS) for the parcels on screen; delivered / problem saved automatically
   const liveTargets = list.filter((s) => s.tracking_number && (s.carrier === "Japan Post" || s.carrier === "EMS")).slice(0, 40);
-  const liveKey = liveTargets.map((s) => `${s.carrier}:${s.tracking_number}`).join(",");
-  const { data: live = {}, isFetching: liveLoading, refetch: refreshLive } = useQuery({
-    queryKey: ["parcel-live", liveKey],
-    enabled: liveTargets.length > 0,
-    staleTime: 10 * 60_000,
-    refetchInterval: 10 * 60_000,
-    queryFn: async () => {
-      const res = await track({ data: { items: liveTargets.map((s) => ({ carrier: s.carrier, number: s.tracking_number! })) } });
-      return Object.fromEntries(liveTargets.map((s, i) => [s.id, res[i]])) as Record<string, TrackResult>;
-    },
-  });
-  // keep our status in step with the carrier: delivered / problem are saved automatically
-  useEffect(() => {
-    for (const s of liveTargets) {
-      const l = live[s.id];
-      if (!l) continue;
-      const next = l.state === "delivered" ? "delivered" : l.state === "problem" ? "problem" : null;
-      if (!next || s.status === next || s.status === "returned") continue;
-      void db.rpc("update_shipment", { _id: s.id, _status: next, _carrier: s.carrier, _tracking_number: s.tracking_number, _note: s.note ?? "" })
-        .then(({ error }) => { if (!error) void qc.invalidateQueries({ queryKey: ["shipments"] }); });
-    }
-  }, [live]); // eslint-disable-line react-hooks/exhaustive-deps
+  const { live, liveLoading, refreshLive } = useParcelLive(liveTargets);
   const overdue = rows.filter((s) => isOverdue(s)).length;
   const codOpen = rows.filter((s) => s.cod && s.status !== "delivered" && s.status !== "returned").reduce((a, s) => a + s.cod_amount, 0);
 
@@ -163,33 +139,3 @@ function Shipments() {
 }
 
 
-const LIVE_CLS: Record<TrackResult["state"], string> = {
-  delivered: "bg-green-100 text-green-900 border-green-300",
-  moving: "bg-blue-50 text-blue-900 border-blue-200",
-  problem: "bg-red-100 text-red-900 border-red-300",
-  not_found: "bg-red-100 text-red-900 border-red-300",
-  error: "bg-muted text-muted-foreground",
-  unsupported: "bg-muted text-muted-foreground",
-};
-
-/** Carrier's live status under the tracking number: colour chip + latest place/time, tap for the full route. */
-function LiveStatus({ r, loading, open, onToggle }: { r?: TrackResult; loading: boolean; open: boolean; onToggle: () => void }) {
-  if (!r) return loading ? <div className="mt-1 text-xs text-muted-foreground">Checking live status…</div> : null;
-  if (r.state === "unsupported") return null;
-  return (
-    <div className="mt-1 max-w-64 space-y-1">
-      <button type="button" onClick={onToggle} className={`w-full rounded-lg border px-2 py-1 text-left text-xs ${LIVE_CLS[r.state]}`} aria-expanded={open}>
-        <span className="font-semibold">{r.state === "delivered" ? "✓ " : r.state === "problem" || r.state === "not_found" ? "⚠ " : "● "}{r.latestEn}</span>
-        {(r.at || r.place) && <span className="block opacity-80">{r.at}{r.place ? ` · ${r.place}` : ""}</span>}
-        {r.events.length > 0 && <span className="block underline-offset-2 opacity-80">{open ? "Hide route ▴" : `Route (${r.events.length}) ▾`}</span>}
-      </button>
-      {open && r.events.length > 0 && (
-        <ol className="space-y-1 border-l-2 border-primary/30 pl-2 text-xs">
-          {[...r.events].reverse().map((e, i) => (
-            <li key={i}><span className="font-semibold">{e.status}</span>{e.detail && ` · ${e.detail}`}<span className="block text-muted-foreground">{e.at} · {e.office}{e.area ? `, ${e.area}` : ""}</span></li>
-          ))}
-        </ol>
-      )}
-    </div>
-  );
-}

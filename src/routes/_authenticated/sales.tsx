@@ -1,6 +1,7 @@
 import { SalesToday } from "@/components/TodaySummary";
 import { ShopScope } from "@/components/ShopScope";
 import { FixSaleBox } from "@/components/FixSaleBox";
+import { LiveStatus, useParcelLive } from "@/components/LiveStatus";
 import { UpdateShipment, type ShipmentEdit } from "@/components/UpdateShipment";
 import { pageMeta } from "@/lib/metadata";
 import { useCurrentShop, settingsQuery } from "@/lib/shop-context";
@@ -80,6 +81,7 @@ function Sales() {
   const [choices, setChoices] = useState<SaleRow[]>([]);
   const [shipEdit, setShipEdit] = useState<ShipmentEdit | null>(null);
   const [shipMsg, setShipMsg] = useState("");
+  const [openLive, setOpenLive] = useState<string | null>(null);
   const { data: shipments = {} } = useQuery({
     queryKey: ["shipments", "by-receipt"],
     queryFn: async () => {
@@ -159,6 +161,9 @@ function Sales() {
     setChoices(active);
   }
 
+  // live parcel status for the online sales on screen (newest first)
+  const shownShipments = [...new Map(filtered.filter((r) => r.receipt_id && shipments[r.receipt_id]?.tracking_number).map((r) => [r.receipt_id!, shipments[r.receipt_id!]])).values()];
+  const { live, liveLoading } = useParcelLive(shownShipments.map((x) => ({ id: x.id, carrier: x.carrier, tracking_number: x.tracking_number, status: x.status, note: x.note })));
   if (receipt) {
     return (
       <div className="space-y-4">
@@ -308,6 +313,7 @@ function Sales() {
                           <div className="text-xs font-semibold">{sh ? ["Online", sh.platform, sh.cod ? "COD" : null].filter(Boolean).join(" · ") : "In-store"}</div>
                           {sh && <div className="text-xs text-muted-foreground">{SHIPMENT_STATUSES.find((x) => x.value === sh.status)?.label ?? sh.status}</div>}
                           {number && <div className="font-mono text-xs">{carrier} {number}</div>}
+                          {sh && number && (r.product_id || !rows.some((x) => x.receipt_id === r.receipt_id && x.product_id)) && <LiveStatus r={live[sh.id]} loading={liveLoading} open={openLive === sh.id} onToggle={() => setOpenLive(openLive === sh.id ? null : sh.id)} />}
                           <div className="flex flex-wrap gap-1">
                             {number && <TrackButton carrier={carrier} number={number} />}
                             {sh && !r.returned_at && (r.product_id || !rows.some((x) => x.receipt_id === r.receipt_id && x.product_id)) && (
