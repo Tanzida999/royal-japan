@@ -222,7 +222,7 @@ function Payment() {
               <div>
                 <p className="font-semibold">EMS parcel (international)</p>
                 <p className="text-xs text-muted-foreground">Any country · just type or scan the EMS number · tracked on the Shipments page</p>
-                <p className="text-xs text-muted-foreground">Sending a <strong>customer's own phone</strong>? Put a Custom item "EMS service" with the fee in the cart (and their phone model / IMEI in the note), then choose EMS.</p>
+                <p className="text-xs text-muted-foreground">Sending a <strong>customer's own parcel</strong> (not our stock)? Use <strong>✈ EMS service</strong> at the top of New Sale instead.</p>
               </div>
             </div>
             <div className="space-y-4 p-4">
