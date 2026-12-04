@@ -40,11 +40,13 @@ async function japanPost(number: string): Promise<TrackResult> {
   }
   const table = /<table[^>]*summary="履歴情報"[^>]*>([\s\S]*?)<\/table>/.exec(html)?.[1] ?? "";
   // each event: date | status | detail | office (+ postcode on the next row) | prefecture
-  const rowRe = /<tr>\s*<td[^>]*>([\s\S]*?)<\/td>\s*<td[^>]*>([\s\S]*?)<\/td>\s*<td[^>]*>([\s\S]*?)<\/td>\s*<td[^>]*>([\s\S]*?)<\/td>\s*<td[^>]*>([\s\S]*?)<\/td>\s*<\/tr>/g;
+  // a cell may not run into the next cell (the postcode sits in its own row under the office)
+  const C = "<td[^>]*>((?:(?!<\\/?td)[\\s\\S])*?)<\\/td>\\s*";
+  const rowRe = new RegExp(`<tr>\\s*${C}${C}${C}${C}${C}<\\/tr>`, "g");
   const events: TrackEvent[] = [];
   for (const m of table.matchAll(rowRe)) {
     const at = clean(m[1]);
-    if (!/\d{4}\/\d{2}\/\d{2}/.test(at)) continue;
+    if (!/^\d{4}\/\d{2}\/\d{2}/.test(at)) continue;
     events.push({ at, status: clean(m[2]), detail: clean(m[3]), office: clean(m[4]), area: clean(m[5]) });
   }
   if (!events.length) return { ...base, state: "error", latest: "", latestEn: "Could not read Japan Post's page — open Track" };

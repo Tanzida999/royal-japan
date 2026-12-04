@@ -136,3 +136,9 @@
 - Sales History: chips Today / This month / Last month set From–to; `SalesToday` takes `from`/`to` and becomes "Sales summary" (title shows the dates; days with sales and per-day average). Use the date boxes for any 1st–31st range.
 - UpdateShipment asks before closing with unsaved changes (tap outside / ✕) and shows "✓ Saved R-… · number · status" in Sales History. Nobody's tracking update had ever been saved before this (all shipments had updated_at = created_at).
 - EMS sale: number only blocked if not 8–40 letters/digits (was strict EA123456789JP); the format is a hint.
+
+## Fix a sale + live parcel status (2026-12-04)
+- Migration 20261204120000 (applied live): `set_receipt_ems(_receipt_id, _tracking, _reason)` (owner/manager; receipt → online, platform `EMS (international)`, creates/updates the shipment with carrier EMS; not for COD) and `set_receipt_payment(_receipt_id, _method, _reason)` (owner/manager; Cash/Card/PayPay/Bank, whole total, also sales.payment; not COD). Both logged with old values. UI: `FixSaleBox` in Sales History → Reprint receipt (owner/manager). Use it for EMS parcels that staff entered as in-store Cash (Akiba cash looked too high on 2026-12-04).
+- `src/lib/tracking.functions.ts` `trackParcels` (server fn, signed-in): reads Japan Post's tracking page (`trackings.post.japanpost.jp/services/srv/search/direct?reqCodeNo1=…&searchKind=S002&locale=ja`, table summary="履歴情報", 5 cells per event row) for Japan Post and EMS; maps wording to delivered / moving / problem / not_found. Yamato/Sagawa: "unsupported" → Track link only.
+- Shipments: live status chip under each tracking number (green delivered, blue on the way, red problem / number not found), tap for the route; refreshed every 10 min + "↻ Live status"; delivered / problem are saved to the shipment automatically (update_shipment). Type filter Japan + EMS / Japan / EMS.
+- EMS box tells staff how to send a customer's own phone (Custom item "EMS service" + note).

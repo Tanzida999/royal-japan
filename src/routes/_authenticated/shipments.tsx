@@ -1,6 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { useServerFn } from "@tanstack/react-start";
+import { trackParcels, type TrackResult } from "@/lib/tracking.functions";
 import { meQuery, jstDate, jstDateTime, yen } from "@/lib/app";
 import { useCurrentShop } from "@/lib/shop-context";
 import { ShopScope } from "@/components/ShopScope";
@@ -43,6 +45,10 @@ function Shipments() {
   const [status, setStatus] = useState("open");
   const [search, setSearch] = useState("");
   const [edit, setEdit] = useState<Shipment | null>(null);
+  const [kind, setKind] = useState<"" | "japan" | "ems">("");
+  const [openLive, setOpenLive] = useState<string | null>(null);
+  const qc = useQueryClient();
+  const track = useServerFn(trackParcels);
 
   const { data: rows = [], isLoading, error } = useQuery({
     queryKey: ["shipments", shop],
@@ -56,13 +62,40 @@ function Shipments() {
   });
 
   const q = search.trim().toLowerCase();
+  const isEms = (s: Shipment) => s.carrier === "EMS" || /EMS/.test(s.platform ?? "");
   const list = rows.filter((s) => {
+    if (kind === "ems" && !isEms(s)) return false;
+    if (kind === "japan" && isEms(s)) return false;
     if (status === "open" && (s.status === "delivered" || s.status === "returned")) return false;
     if (status === "overdue" && !isOverdue(s)) return false;
     if (status !== "open" && status !== "overdue" && status && s.status !== status) return false;
     if (!q) return true;
     return [s.receipts?.receipt_no, s.tracking_number, s.recipient_name, s.recipient_phone, s.platform, ...(s.receipts?.items ?? []).map((i) => `${i.model} ${i.imei}`)].join(" ").toLowerCase().includes(q);
   });
+  // Live status from Japan Post (incl. EMS) for the parcels on screen; refreshed every 10 minutes
+  const liveTargets = list.filter((s) => s.tracking_number && (s.carrier === "Japan Post" || s.carrier === "EMS")).slice(0, 40);
+  const liveKey = liveTargets.map((s) => `${s.carrier}:${s.tracking_number}`).join(",");
+  const { data: live = {}, isFetching: liveLoading, refetch: refreshLive } = useQuery({
+    queryKey: ["parcel-live", liveKey],
+    enabled: liveTargets.length > 0,
+    staleTime: 10 * 60_000,
+    refetchInterval: 10 * 60_000,
+    queryFn: async () => {
+      const res = await track({ data: { items: liveTargets.map((s) => ({ carrier: s.carrier, number: s.tracking_number! })) } });
+      return Object.fromEntries(liveTargets.map((s, i) => [s.id, res[i]])) as Record<string, TrackResult>;
+    },
+  });
+  // keep our status in step with the carrier: delivered / problem are saved automatically
+  useEffect(() => {
+    for (const s of liveTargets) {
+      const l = live[s.id];
+      if (!l) continue;
+      const next = l.state === "delivered" ? "delivered" : l.state === "problem" ? "problem" : null;
+      if (!next || s.status === next || s.status === "returned") continue;
+      void db.rpc("update_shipment", { _id: s.id, _status: next, _carrier: s.carrier, _tracking_number: s.tracking_number, _note: s.note ?? "" })
+        .then(({ error }) => { if (!error) void qc.invalidateQueries({ queryKey: ["shipments"] }); });
+    }
+  }, [live]); // eslint-disable-line react-hooks/exhaustive-deps
   const overdue = rows.filter((s) => isOverdue(s)).length;
   const codOpen = rows.filter((s) => s.cod && s.status !== "delivered" && s.status !== "returned").reduce((a, s) => a + s.cod_amount, 0);
 
@@ -77,6 +110,12 @@ function Shipments() {
           <option value="">All statuses</option>
           {SHIPMENT_STATUSES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
         </select>
+        <select className="field w-full sm:w-40" aria-label="Type" value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}>
+          <option value="">Japan + EMS</option>
+          <option value="japan">Japan delivery</option>
+          <option value="ems">EMS (international)</option>
+        </select>
+        {liveTargets.length > 0 && <Button variant="outline" disabled={liveLoading} onClick={() => void refreshLive()}>{liveLoading ? "Checking…" : "↻ Live status"}</Button>}
       </div>
       <ShopScope />
       <p className="text-sm text-muted-foreground">
@@ -103,7 +142,8 @@ function Shipments() {
                 <td className="p-2">{s.platform || "—"}</td>
                 <td className="p-2 text-right">{s.cod ? yen(s.cod_amount) : "—"}</td>
                 <td className="p-2">
-                  {s.tracking_number ? <div className="space-y-1"><div className="font-mono text-xs">{s.carrier} {s.tracking_number}</div><TrackButton carrier={s.carrier} number={s.tracking_number} /></div> : <span className="text-muted-foreground">Not added</span>}
+                  {s.tracking_number ? <div className="space-y-1"><div className="font-mono text-xs">{s.carrier} {s.tracking_number}</div><TrackButton carrier={s.carrier} number={s.tracking_number} /></div> : <span className="font-semibold text-amber-700">Not added</span>}
+                  {s.tracking_number && <LiveStatus r={live[s.id]} loading={liveLoading} open={openLive === s.id} onToggle={() => setOpenLive(openLive === s.id ? null : s.id)} />}
                 </td>
                 <td className="p-2">
                   <span className={`rounded-full px-2 py-1 text-xs font-semibold ${statusClass[s.status] ?? ""}`}>{statusLabel(s.status)}</span>
@@ -122,3 +162,34 @@ function Shipments() {
   );
 }
 
+
+const LIVE_CLS: Record<TrackResult["state"], string> = {
+  delivered: "bg-green-100 text-green-900 border-green-300",
+  moving: "bg-blue-50 text-blue-900 border-blue-200",
+  problem: "bg-red-100 text-red-900 border-red-300",
+  not_found: "bg-red-100 text-red-900 border-red-300",
+  error: "bg-muted text-muted-foreground",
+  unsupported: "bg-muted text-muted-foreground",
+};
+
+/** Carrier's live status under the tracking number: colour chip + latest place/time, tap for the full route. */
+function LiveStatus({ r, loading, open, onToggle }: { r?: TrackResult; loading: boolean; open: boolean; onToggle: () => void }) {
+  if (!r) return loading ? <div className="mt-1 text-xs text-muted-foreground">Checking live status…</div> : null;
+  if (r.state === "unsupported") return null;
+  return (
+    <div className="mt-1 max-w-64 space-y-1">
+      <button type="button" onClick={onToggle} className={`w-full rounded-lg border px-2 py-1 text-left text-xs ${LIVE_CLS[r.state]}`} aria-expanded={open}>
+        <span className="font-semibold">{r.state === "delivered" ? "✓ " : r.state === "problem" || r.state === "not_found" ? "⚠ " : "● "}{r.latestEn}</span>
+        {(r.at || r.place) && <span className="block opacity-80">{r.at}{r.place ? ` · ${r.place}` : ""}</span>}
+        {r.events.length > 0 && <span className="block underline-offset-2 opacity-80">{open ? "Hide route ▴" : `Route (${r.events.length}) ▾`}</span>}
+      </button>
+      {open && r.events.length > 0 && (
+        <ol className="space-y-1 border-l-2 border-primary/30 pl-2 text-xs">
+          {[...r.events].reverse().map((e, i) => (
+            <li key={i}><span className="font-semibold">{e.status}</span>{e.detail && ` · ${e.detail}`}<span className="block text-muted-foreground">{e.at} · {e.office}{e.area ? `, ${e.area}` : ""}</span></li>
+          ))}
+        </ol>
+      )}
+    </div>
+  );
+}
