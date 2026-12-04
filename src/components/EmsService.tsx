@@ -28,7 +28,7 @@ export function EmsServiceButton({ className = "h-12" }: { className?: string })
   );
 }
 
-function EmsServiceDialog({ onClose }: { onClose: () => void }) {
+export function EmsServiceDialog({ onClose }: { onClose: () => void }) {
   const qc = useQueryClient();
   const { data: me } = useQuery(meQuery);
   const { shopId, shopName } = useCurrentShop();
