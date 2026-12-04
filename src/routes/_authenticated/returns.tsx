@@ -1,4 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { useCurrentShop } from "@/lib/shop-context";
+import { ShopScope } from "@/components/ShopScope";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { Download } from "lucide-react";
@@ -37,7 +39,11 @@ function ReturnsReport() {
   const { data: shops = [] } = useQuery(shopsQuery);
   const priv = me?.role === "owner" || Boolean(me?.manager);
   const [month, setMonth] = useState(thisMonth());
-  const [shop, setShop] = useState("");
+  const [mgrShop, setMgrShop] = useState("");
+  const top = useCurrentShop();
+  const isOwner = me?.role === "owner";
+  // owner: follows the shop picker at the top; manager: own dropdown here (no picker at the top)
+  const shop = isOwner ? (top.shopId ? shops.find((x) => x.id === top.shopId)?.name ?? "" : "") : mgrShop;
   const { data: rows = [], isLoading, error } = useQuery({
     queryKey: ["returns-report", month],
     queryFn: async () => {
@@ -79,14 +85,15 @@ function ReturnsReport() {
       <div className="page-toolbar">
         <h1 className="mr-auto text-2xl font-bold">Returns &amp; exchanges</h1>
         <input type="month" className="field" value={month} max={thisMonth()} onChange={(e) => e.target.value && setMonth(e.target.value)} aria-label="Month" />
-        {priv && (
-          <select className="field" value={shop} onChange={(e) => setShop(e.target.value)} aria-label="Shop">
+        {priv && !isOwner && (
+          <select className="field" value={mgrShop} onChange={(e) => setMgrShop(e.target.value)} aria-label="Shop">
             <option value="">All shops</option>
             {shops.map((x) => <option key={x.id} value={x.name}>{x.name}</option>)}
           </select>
         )}
         <Button variant="outline" disabled={!shown.length} onClick={csv}><Download /> CSV</Button>
       </div>
+      {isOwner && <ShopScope />}
       {error && <p role="alert" className="text-destructive">{/returns_report/.test((error as Error).message) ? "Ask the owner to run the returns report database update." : (error as Error).message}</p>}
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">

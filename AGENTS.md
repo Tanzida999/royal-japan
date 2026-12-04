@@ -124,3 +124,7 @@
 
 ## Today summaries (Sales History + Stock)
 - `src/components/TodaySummary.tsx`: `SalesToday` (sales total + receipts, phones sold + other items, in-store vs online, phone profit for owner / returns for staff, amount per payment method) from the page's sales rows; `StockToday` (added today, sold today, in stock now + selling value, stock cost for owner / returned today for staff, in transit, in repair). Both follow the page's shop choice and JST day; returned sales are not counted.
+
+## One shop picker (owner: "two places is confusing")
+- Sales History, Shipments, Returns (owner) and Activity no longer have their own shop dropdown; they follow the header picker (`useCurrentShop`, owner can choose "All shops"). `ShopScope` shows "🏪 <shop>" with "Show all shops" / "Back to one shop" (changes the header picker; last single shop in localStorage `rj-last-single-shop`). Managers keep the Returns page dropdown (they have no header picker).
+- Sales History dates are one "From – to" group with Clear.

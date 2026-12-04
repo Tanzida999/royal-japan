@@ -1,11 +1,12 @@
 import { SalesToday } from "@/components/TodaySummary";
+import { ShopScope } from "@/components/ShopScope";
 import { pageMeta } from "@/lib/metadata";
 import { useCurrentShop, settingsQuery } from "@/lib/shop-context";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { jstDate, jstDateTime, meQuery, shopsQuery, yen } from "@/lib/app";
+import { jstDate, jstDateTime, meQuery, yen } from "@/lib/app";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { receiptView } from "@/lib/receipt";
@@ -53,13 +54,11 @@ function Sales() {
   const { data: me } = useQuery(meQuery);
   const qc = useQueryClient();
   const isOwner = me?.role === "owner";
-  const { data: shops = [] } = useQuery(shopsQuery);
   const [search, setSearch] = useState("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const { shopId: currentShop } = useCurrentShop();
-  const [ownerShop, setOwnerShop] = useState("");
-  const shop = isOwner ? ownerShop : currentShop;
+  const shop = currentShop; // follows the shop picker at the top (owner: a shop or All shops)
   const [receipt, setReceipt] = useState<ReceiptData | null>(null);
   const [receiptId, setReceiptId] = useState("");
   const [noteDraft, setNoteDraft] = useState("");
@@ -138,7 +137,7 @@ function Sales() {
     const phones = rows.filter((r) => r.product_id);
     const hits = phones.filter((r) => [r.receipt_no, r.products?.product_code, r.products?.imei].some((x) => (x ?? "").toUpperCase() === code));
     const active = hits.filter((r) => !r.returned_at);
-    if (!hits.length) return setFindMsg("No phone sale found for this code" + (shop ? " in this shop. Try All shops or check the number." : "."));
+    if (!hits.length) return setFindMsg("No phone sale found for this code" + (shop ? " in this shop. Tap Show all shops or check the number." : "."));
     if (!active.length) return setFindMsg("This sale was already returned.");
     if (active.length === 1) return pickSale(active[0]!);
     setChoices(active);
@@ -198,21 +197,20 @@ function Sales() {
         <h1 className="mr-auto text-2xl font-bold">Sales History ({filtered.length})</h1>
         <Button variant={finding || returning ? "default" : "outline"} onClick={() => { setFinding((v) => !v); setReturning(null); setChoices([]); setFindMsg(""); setFindCode(""); }}>↩ Return / Exchange</Button>
         <Input className="w-full sm:w-56" placeholder="Search receipt, IMEI, customer…" value={search} onChange={(e) => setSearch(e.target.value)} />
-        <Input type="date" className="w-full sm:w-40" value={from} onChange={(e) => setFrom(e.target.value)} aria-label="From date" />
         <select className="field w-full sm:w-40" aria-label="Sale type" value={channel} onChange={(e) => setChannel(e.target.value)}>
           <option value="">All sale types</option>
           <option value="in_store">In-store</option>
           <option value="online">Online</option>
         </select>
-        {isOwner && (
-          <select className="field w-full sm:w-48" aria-label="Filter by shop" value={ownerShop} onChange={(e) => setOwnerShop(e.target.value)}>
-            <option value="">All shops</option>
-            {shops.map((sh) => <option key={sh.id} value={sh.id}>{sh.name}</option>)}
-          </select>
-        )}
-        <Input type="date" className="w-full sm:w-40" value={to} onChange={(e) => setTo(e.target.value)} aria-label="To date" />
+        <div className="flex w-full items-center gap-1.5 sm:w-auto">
+          <Input type="date" className="min-w-0 flex-1 sm:w-40" value={from} onChange={(e) => setFrom(e.target.value)} aria-label="From date" />
+          <span className="text-sm text-muted-foreground">to</span>
+          <Input type="date" className="min-w-0 flex-1 sm:w-40" value={to} onChange={(e) => setTo(e.target.value)} aria-label="To date" />
+          {(from || to) && <button type="button" className="text-xs font-medium text-primary hover:underline" onClick={() => { setFrom(""); setTo(""); }}>Clear</button>}
+        </div>
 
       </div>
+      <ShopScope />
       <SalesToday rows={rows} shopId={shop} online={(id) => Boolean(id && shipments[id])} costs={costs} isOwner={isOwner} />
       {finding && !returning && (
         <div className="space-y-3 rounded-xl border-2 border-primary/30 bg-card p-4">

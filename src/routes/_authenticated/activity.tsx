@@ -1,4 +1,6 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
+import { useCurrentShop } from "@/lib/shop-context";
+import { ShopScope } from "@/components/ShopScope";
 import { useQuery } from "@tanstack/react-query";
 import { Fragment, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
@@ -35,7 +37,7 @@ function Activity() {
   const [tab, setTab] = useState<"all" | "login">("all");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
-  const [shop, setShop] = useState("");
+  const { shopId: shop } = useCurrentShop(); // follows the shop picker at the top
   const [user, setUser] = useState("");
   const [action, setAction] = useState("");
   const [area, setArea] = useState("");
@@ -130,12 +132,10 @@ function Activity() {
           {["", ...Object.keys(AREAS)].map((a) => <Button key={a || "all"} size="sm" variant={area === a ? "default" : "outline"} onClick={() => setArea(a)}>{a || "Everything"}</Button>)}
         </div>
       )}
-      <div className="grid gap-2 rounded-xl border bg-card p-3 sm:grid-cols-3 lg:grid-cols-6">
+      <ShopScope />
+      <div className="grid gap-2 rounded-xl border bg-card p-3 sm:grid-cols-3 lg:grid-cols-5">
         <Input type="date" aria-label="From date" value={from} onChange={(e) => setFrom(e.target.value)} />
         <Input type="date" aria-label="To date" value={to} onChange={(e) => setTo(e.target.value)} />
-        <select className="field" aria-label="Shop" value={shop} onChange={(e) => setShop(e.target.value)}>
-          <option value="">All shops</option>{shops.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-        </select>
         <select className="field" aria-label="Staff" value={user} onChange={(e) => setUser(e.target.value)}>
           <option value="">All staff</option>{people.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.staff_code})</option>)}
         </select>

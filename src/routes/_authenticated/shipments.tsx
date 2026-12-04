@@ -1,8 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { meQuery, shopsQuery, jstDate, jstDateTime, yen } from "@/lib/app";
+import { meQuery, jstDate, jstDateTime, yen } from "@/lib/app";
 import { useCurrentShop } from "@/lib/shop-context";
+import { ShopScope } from "@/components/ShopScope";
 import { pageMeta } from "@/lib/metadata";
 import { db, SHIPMENT_STATUSES } from "@/lib/catalog";
 import { TrackButton, TrackingFields } from "@/components/TrackingEditor";
@@ -37,10 +38,8 @@ function isOverdue(s: Pick<Shipment, "status" | "shipped_at">, now = Date.now())
 function Shipments() {
   const { data: me } = useQuery(meQuery);
   const isOwner = me?.role === "owner";
-  const { data: shops = [] } = useQuery(shopsQuery);
   const { shopId: currentShop } = useCurrentShop();
-  const [ownerShop, setOwnerShop] = useState("");
-  const shop = isOwner ? ownerShop : currentShop;
+  const shop = currentShop; // follows the shop picker at the top
   const [status, setStatus] = useState("open");
   const [search, setSearch] = useState("");
   const [edit, setEdit] = useState<Shipment | null>(null);
@@ -78,13 +77,8 @@ function Shipments() {
           <option value="">All statuses</option>
           {SHIPMENT_STATUSES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
         </select>
-        {isOwner && (
-          <select className="field w-full sm:w-48" aria-label="Filter by shop" value={ownerShop} onChange={(e) => setOwnerShop(e.target.value)}>
-            <option value="">All shops</option>
-            {shops.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-          </select>
-        )}
       </div>
+      <ShopScope />
       <p className="text-sm text-muted-foreground">
         {overdue > 0 && <span className="font-semibold text-destructive">{overdue} late shipment{overdue > 1 ? "s" : ""} · </span>}
         COD still to collect: <span className="font-semibold text-foreground">{yen(codOpen)}</span>
