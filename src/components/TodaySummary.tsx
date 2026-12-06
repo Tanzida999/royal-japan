@@ -70,9 +70,9 @@ export function saleKind(r: SaleLike, sh: Ship) {
   const name = `${r.products?.models?.brand ?? ""} ${r.products?.models?.model ?? ""}`.trim();
   if (sh && (sh.carrier === "EMS" || /EMS/.test(sh.platform ?? ""))) return "EMS";
   if (r.product_id) return "Phones";
-  if (r.products?.product_code === "Accessory") return "Accessories";
+  if (r.products?.product_code === "Accessory" || /film|フィルム|case|ケース|cover|charger|cable|ケーブル|adapter|earphone|airpods|glass pro/i.test(name)) return "Accessories";
   if (/shipping fee|cod/i.test(name)) return "COD fee";
-  if (/repair|service|修理|screen|battery|fix|glass|画面|交換/i.test(name)) return "Repair / service";
+  if (/repair|service|修理|screen|battery|fix|画面|交換|backglass|back glass/i.test(name)) return "Repair / service";
   return "Other items";
 }
 /** Money of one receipt per "Money received" label (Cash, Card, …, COD (delivered) / COD not delivered yet). */
