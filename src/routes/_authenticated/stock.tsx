@@ -74,7 +74,7 @@ function Stock() {
   const q = search.trim().toLowerCase();
   const matches = rows.filter(
     (r) =>
-      (!shop || r.current_shop_id === shop) &&
+      (bookedOnly || !shop || r.current_shop_id === shop) && // booked list: every shop, so staff see all holds
       (!hasTracking || Boolean(r.tracking_number)) &&
       (!bookedOnly || Boolean(bookings[r.id])) &&
       (!q ||
@@ -107,7 +107,7 @@ function Stock() {
         <Input className="w-full sm:w-64" placeholder="Search code, IMEI, model, staff…" value={search} onChange={(e) => setSearch(e.target.value)} />
         <PhoneLookup />
         <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" checked={hasTracking} onChange={(e) => setHasTracking(e.target.checked)} />Has tracking</label>
-        <Button type="button" size="sm" variant={bookedOnly ? "default" : "outline"} onClick={() => setBookedOnly(!bookedOnly)}>📅 Booked / on hold ({rows.filter((r) => bookings[r.id] && (!shop || r.current_shop_id === shop)).length})</Button>
+        <Button type="button" size="sm" variant={bookedOnly ? "default" : "outline"} onClick={() => setBookedOnly(!bookedOnly)}>📅 On hold — all shops ({rows.filter((r) => bookings[r.id]).length})</Button>
 
       </div>
       <StockToday rows={rows} shopId={shop ?? ""} costs={costs} isOwner={isOwner} />
