@@ -67,14 +67,26 @@ export function BookingBox({ productId, canBook }: { productId: string; canBook:
     await qc.invalidateQueries({ queryKey: ["booking-max-days"] });
   }
 
-  if (b) {
+  function startEdit() {
+    if (!b) return;
+    setCustomer(b.customer); setPhone(b.customer_phone ?? ""); setNote(b.note ?? "");
+    setAdvance(b.advance_amount ? String(b.advance_amount) : ""); setMethod(b.advance_method ?? "Cash");
+    setDay(new Date(new Date(b.booked_until).getTime() + 9 * 3_600_000).toISOString().slice(0, 10)); setDays(0);
+    setMsg(""); setOpen(true);
+  }
+  if (b && !open) {
     return (
       <div className="space-y-2 rounded-lg border border-amber-400 bg-amber-50 p-3 text-sm text-amber-950">
         <p className="flex items-center gap-2 font-semibold"><CalendarClock className="size-4" /> {bookedText(b)}</p>
         {b.advance_amount ? <p className="font-semibold">💴 {advanceText(b)} — take only the rest when selling</p> : null}
         {(b.customer_phone || b.note) && <p>{[b.customer_phone, b.note].filter(Boolean).join(" · ")}</p>}
         <p className="text-xs">Other shops cannot request it and it cannot be sent away. Selling it ends the booking.</p>
-        {canBook && <Button size="sm" variant="outline" disabled={busy} onClick={() => void unbook()}>End booking</Button>}
+        {canBook && (
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" disabled={busy} onClick={startEdit}>✎ Edit booking</Button>
+            <Button size="sm" variant="outline" disabled={busy} onClick={() => void unbook()}>End booking</Button>
+          </div>
+        )}
         {msg && <p className="text-destructive">{msg}</p>}
       </div>
     );
@@ -83,7 +95,7 @@ export function BookingBox({ productId, canBook }: { productId: string; canBook:
   if (!open) return <Button variant="outline" onClick={() => setOpen(true)}><CalendarClock /> Book for a customer</Button>;
   return (
     <div className="space-y-3 rounded-lg border p-3 text-sm">
-      <p className="font-semibold">Book this phone for a customer</p>
+      <p className="font-semibold">{b ? `Edit booking (${b.customer})` : "Book this phone for a customer"}</p>
       <div className="grid gap-2 sm:grid-cols-2">
         <label className="space-y-1">Customer name<Input value={customer} maxLength={100} onChange={(e) => setCustomer(e.target.value)} /></label>
         <label className="space-y-1">Phone (optional)<Input value={phone} maxLength={30} inputMode="tel" onChange={(e) => setPhone(e.target.value)} /></label>
@@ -106,7 +118,7 @@ export function BookingBox({ productId, canBook }: { productId: string; canBook:
       <label className="block space-y-1">Note (optional)<Input value={note} maxLength={300} placeholder="Colour / what was agreed" onChange={(e) => setNote(e.target.value)} /></label>
       {msg && <p className="text-destructive">{msg}</p>}
       <div className="flex flex-wrap items-center gap-2">
-        <Button disabled={busy || !customer.trim()} onClick={() => void book()}>{busy ? "Saving…" : "Book"}</Button>
+        <Button disabled={busy || !customer.trim()} onClick={() => void book()}>{busy ? "Saving…" : b ? "Save booking" : "Book"}</Button>
         <Button variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
         {isOwner && (
           <span className="ml-auto flex items-center gap-1 text-xs text-muted-foreground">Max hold

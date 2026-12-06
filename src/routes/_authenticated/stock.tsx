@@ -28,6 +28,7 @@ function Stock() {
   const [search, setSearch] = useState("");
   const { shopId: shop } = useCurrentShop();
   const [hasTracking, setHasTracking] = useState(false);
+  const [bookedOnly, setBookedOnly] = useState(false);
   const [label, setLabel] = useState<LabelData | null>(null);
 
   const { data: rows = [], isLoading } = useQuery({
@@ -75,6 +76,7 @@ function Stock() {
     (r) =>
       (!shop || r.current_shop_id === shop) &&
       (!hasTracking || Boolean(r.tracking_number)) &&
+      (!bookedOnly || Boolean(bookings[r.id])) &&
       (!q ||
         [r.product_code, r.imei, r.models?.brand, r.models?.model, r.color, r.storage, addedBy(r)]
           .join(" ")
@@ -105,6 +107,7 @@ function Stock() {
         <Input className="w-full sm:w-64" placeholder="Search code, IMEI, model, staff…" value={search} onChange={(e) => setSearch(e.target.value)} />
         <PhoneLookup />
         <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" checked={hasTracking} onChange={(e) => setHasTracking(e.target.checked)} />Has tracking</label>
+        <Button type="button" size="sm" variant={bookedOnly ? "default" : "outline"} onClick={() => setBookedOnly(!bookedOnly)}>📅 Booked / on hold ({rows.filter((r) => bookings[r.id] && (!shop || r.current_shop_id === shop)).length})</Button>
 
       </div>
       <StockToday rows={rows} shopId={shop ?? ""} costs={costs} isOwner={isOwner} />
@@ -194,7 +197,7 @@ function Stock() {
             <tbody>
               {transit.map((r) => (
                 <tr key={r.id} className="border-t">
-                  <td className="p-2 font-mono"><Link to="/product/$id" params={{ id: r.id }} className="text-primary underline-offset-2 hover:underline">{r.product_code}</Link>{r.tracking_number && <span className="ml-1 rounded bg-accent px-1.5 py-0.5 font-sans text-xs font-semibold">Shipping</span>}{bookings[r.id] && <span className="ml-1 rounded bg-amber-100 px-1.5 py-0.5 font-sans text-xs font-semibold text-amber-900" title={bookedText(bookings[r.id]!)}>Booked · {bookings[r.id]!.customer}</span>}<div className="text-xs text-muted-foreground">{r.imei}</div></td>
+                  <td className="p-2 font-mono"><Link to="/product/$id" params={{ id: r.id }} className="text-primary underline-offset-2 hover:underline">{r.product_code}</Link>{r.tracking_number && <span className="ml-1 rounded bg-accent px-1.5 py-0.5 font-sans text-xs font-semibold">Shipping</span>}{bookings[r.id] && <span className="ml-1 rounded bg-amber-100 px-1.5 py-0.5 font-sans text-xs font-semibold text-amber-900" title={bookedText(bookings[r.id]!)}>📅 {bookings[r.id]!.customer} · till {new Date(bookings[r.id]!.booked_until).toLocaleDateString("en-GB", { timeZone: "Asia/Tokyo", day: "numeric", month: "numeric" })}{bookings[r.id]!.advance_amount ? ` · ¥${bookings[r.id]!.advance_amount!.toLocaleString("ja-JP")} paid` : ""}</span>}<div className="text-xs text-muted-foreground">{r.imei}</div></td>
                   <td className="p-2">{r.models?.brand} {r.models?.model}</td>
                   <td className="p-2">{r.storage}</td>
                   <td className="p-2">{r.color}</td>
