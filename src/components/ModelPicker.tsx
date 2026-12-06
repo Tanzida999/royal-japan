@@ -58,6 +58,9 @@ export function cleanModelName(brand: string, model: string) {
   let m = model.trim().replace(/\s+/g, " ").replace(/(\d) (st|nd|rd|th)\b/gi, "$1$2");
   const b = brand.trim();
   if (b && m.toLowerCase().startsWith(b.toLowerCase() + " ")) m = m.slice(b.length + 1);
+  // typed all in small letters ("galaxy z fold 7") → "Galaxy Z Fold 7"; iPhone/iPad/iPod kept the Apple way
+  const fixed: Record<string, string> = { iphone: "iPhone", ipad: "iPad", ipod: "iPod", imac: "iMac", macbook: "MacBook", airpods: "AirPods" };
+  m = m.split(" ").map((w) => fixed[w.toLowerCase()] ?? (/^[a-z]/.test(w) && w === w.toLowerCase() ? w[0].toUpperCase() + w.slice(1) : w)).join(" ");
   return m;
 }
 
