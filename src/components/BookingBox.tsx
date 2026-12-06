@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
 const plusDays = (n: number) => { const d = new Date(Date.now() + n * 86_400_000 + 9 * 3_600_000); return d.toISOString().slice(0, 10); };
-const METHODS = [["Cash", "Cash"], ["Card", "Card"], ["PayPay", "QR/PayPay"], ["Bank", "Bank"]] as const;
+const METHODS = [["Cash", "Cash"], ["Card", "Credit card"], ["PayPay", "PayPay"], ["Bank", "Bank"]] as const;
 
 /** Book a phone for a customer (other shops can't request or receive it; New Sale warns), with hold time and advance money. */
 export function BookingBox({ productId, canBook }: { productId: string; canBook: boolean }) {

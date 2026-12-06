@@ -63,7 +63,7 @@ const fmtDay = (d: string) => new Date(`${d}T12:00:00+09:00`).toLocaleDateString
 /** Sales summary for a JST date range (default: today). Follows the page's shop choice; returns are not counted. */
 export type ReceiptMoney = { id: string; shop_id: string; created_at: string; total: number; change_due: number | null; payment: string | null; payment_breakdown: { method: string; amount: number }[] | null; cod: boolean | null };
 type Ship = { carrier: string | null; status: string; platform?: string | null } | undefined;
-const METHOD_LABEL: Record<string, string> = { Cash: "Cash", Card: "Card", PayPay: "PayPay / QR", Bank: "Bank transfer", COD: "COD" };
+const METHOD_LABEL: Record<string, string> = { Cash: "Cash", Card: "Credit card", PayPay: "PayPay", Bank: "Bank transfer", COD: "COD" };
 
 /** Which "What was sold" group a sale line belongs to (same rules as the summary). */
 export function saleKind(r: SaleLike, sh: Ship) {

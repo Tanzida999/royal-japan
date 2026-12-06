@@ -1,3 +1,4 @@
+import { payLabel } from "@/lib/pos";
 import { SalesToday, receiptMoney, saleKind, type ReceiptMoney, type SummaryPick } from "@/components/TodaySummary";
 import { ShopScope } from "@/components/ShopScope";
 import { FixSaleBox } from "@/components/FixSaleBox";
@@ -378,7 +379,7 @@ function Sales() {
                   </td>
                   <td className="p-2">{r.shops?.name}</td>
                   <td className="p-2">{staffName(r)}</td>
-                  <td className="p-2">{r.payment}</td>
+                  <td className="p-2">{payLabel(r.payment)}</td>
                   <td className="p-2">
                     {(() => {
                       const sh = r.receipt_id ? shipments[r.receipt_id] : undefined;

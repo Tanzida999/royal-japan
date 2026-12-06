@@ -4,7 +4,7 @@ import { db } from "@/lib/catalog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
-const METHODS = [["Cash", "Cash"], ["Card", "Card"], ["PayPay", "QR/PayPay"], ["Bank", "Bank transfer"]] as const;
+const METHODS = [["Cash", "Cash"], ["Card", "Credit card"], ["PayPay", "PayPay"], ["Bank", "Bank transfer"]] as const;
 
 /** Owner/manager: fix a sale that was entered the wrong way — make it an EMS parcel, or change how it was paid. */
 export function FixSaleBox({ receiptId, receiptNo, payment, isEms, cod }: { receiptId: string; receiptNo: string; payment: string; isEms: boolean; cod: boolean }) {

@@ -26,3 +26,6 @@ export function transferTiming(start: string, limit: number, now: Date) {
   const remaining = new Date(start).getTime() + limit * 3_600_000 - now.getTime();
   return { overdue: remaining < 0, expired: remaining <= 0, remaining };
 }
+/** What staff and customers see for a payment method (stored values stay Cash/Card/PayPay/Bank/COD). */
+export const PAY_LABEL: Record<string, string> = { Cash: "Cash", Card: "Credit card", PayPay: "PayPay", Bank: "Bank transfer", COD: "COD", Split: "Split" };
+export const payLabel = (m: string | null | undefined) => (m ? PAY_LABEL[m] ?? m : "");

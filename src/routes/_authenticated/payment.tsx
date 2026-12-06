@@ -1,3 +1,4 @@
+import { payLabel } from '@/lib/pos';
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
@@ -99,8 +100,8 @@ function Payment() {
 
   const methods = [
     { name: 'Cash', label: 'Cash', icon: Wallet },
-    { name: 'Card', label: 'Card', icon: CreditCard },
-    { name: 'PayPay', label: 'QR/PayPay', icon: QrCode },
+    { name: 'Card', label: 'Credit card', icon: CreditCard },
+    { name: 'PayPay', label: 'PayPay', icon: QrCode },
     { name: 'Bank', label: 'Bank transfer', icon: Landmark },
     ...(online && cod ? [{ name: 'COD', label: 'COD (paid on delivery)', icon: PackageCheck }] : []),
   ] as { name: Method; label: string; icon: typeof Wallet }[];
@@ -326,7 +327,7 @@ function Payment() {
           {payments.map((p) => (
             <div key={p.method} className="space-y-2">
               <label className="flex items-center justify-between gap-4">
-                <span>{p.method} amount</span>
+                <span>{payLabel(p.method)} amount</span>
                 <Input aria-label={`${p.method} amount`} type="number" min={0} readOnly={p.method === 'COD'} className="h-14 max-w-52 text-right text-xl" value={p.amount || ''}
                   onChange={(e) => setPayments(payments.map((v) => v.method === p.method ? { ...v, amount: Number(e.target.value) } : v))} />
               </label>

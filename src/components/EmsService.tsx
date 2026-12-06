@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 
-const METHODS = [["Cash", "Cash"], ["Card", "Card"], ["PayPay", "QR/PayPay"], ["Bank", "Bank"]] as const;
+const METHODS = [["Cash", "Cash"], ["Card", "Credit card"], ["PayPay", "PayPay"], ["Bank", "Bank"]] as const;
 export const EMS_SERVICE_PLATFORM = "EMS service";
 
 /**

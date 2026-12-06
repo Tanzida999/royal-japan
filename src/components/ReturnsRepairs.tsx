@@ -1,3 +1,4 @@
+import { payLabel } from "@/lib/pos";
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
@@ -169,7 +170,7 @@ export function ReturnSaleBox({ sale, shopId, onClose }: { sale: ReturnableSale;
         {kind === "refund" && (
           <label className="space-y-1 text-sm">
             <span className="font-semibold">Given back by</span>
-            <select className="field w-full" value={method} onChange={(e) => setMethod(e.target.value)}>{METHODS.map((m) => <option key={m}>{m}</option>)}</select>
+            <select className="field w-full" value={method} onChange={(e) => setMethod(e.target.value)}>{METHODS.map((m) => <option key={m} value={m}>{payLabel(m)}</option>)}</select>
           </label>
         )}
       </div>
@@ -198,7 +199,7 @@ export function ReturnSaleBox({ sale, shopId, onClose }: { sale: ReturnableSale;
                 <div className="flex flex-wrap gap-1.5">
                   {METHODS.map((m) => (
                     <button key={m} type="button" aria-pressed={diffMethod === m} onClick={() => setDiffMethod(m)}
-                      className={`rounded-full border px-3 py-1 text-sm ${diffMethod === m ? "border-primary bg-primary text-primary-foreground" : "hover:border-primary/60"}`}>{m}</button>
+                      className={`rounded-full border px-3 py-1 text-sm ${diffMethod === m ? "border-primary bg-primary text-primary-foreground" : "hover:border-primary/60"}`}>{payLabel(m)}</button>
                   ))}
                 </div>
               )}
