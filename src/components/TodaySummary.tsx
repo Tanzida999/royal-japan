@@ -133,9 +133,9 @@ export function StockToday({ rows, shopId, costs, isOwner }: { rows: StockLike[]
   return (
     <Box title="Today's stock">
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <Tile label="Added today" value={t ? added.length : "…"} sub={t ? `${yen(added.reduce((a, r) => a + (r.selling_price || 0), 0))} at selling price` : undefined} tone={added.length ? "good" : undefined} />
+        <Tile label="Added today" value={t ? added.length : "…"} sub={t ? (isOwner ? `${yen(added.reduce((a, r) => a + (r.selling_price || 0), 0))} at selling price` : "phones added") : undefined} tone={added.length ? "good" : undefined} />
         <Tile label="Sold today" value={t ? sold.length : "…"} sub={t ? `phones · ${yen(sold.reduce((a, r) => a + r.sale_price, 0))}` : undefined} />
-        <Tile label="In stock now" value={inStock.length} sub={`${yen(value)} at selling price`} />
+        <Tile label="In stock now" value={inStock.length} sub={isOwner ? `${yen(value)} at selling price` : "phones in this shop"} />
         {isOwner
           ? <Tile label="Stock cost" value={yen(cost)} sub="what the stock in hand cost" />
           : <Tile label="Returned today" value={t ? t.returned : "…"} sub="phones back from customers" tone={t?.returned ? "warn" : undefined} />}

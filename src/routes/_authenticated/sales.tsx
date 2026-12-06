@@ -122,6 +122,8 @@ function Sales() {
   const prevLast = new Date(Date.UTC(Number(prev.slice(0, 4)), Number(prev.slice(5, 7)), 0)).toISOString().slice(0, 10);
   const periods = [
     { label: "Today", from: todayStr, to: todayStr },
+    { label: "Last 7 days", from: jstDate(new Date(Date.now() - 6 * 86_400_000)), to: todayStr },
+    { label: "Last 30 days", from: jstDate(new Date(Date.now() - 29 * 86_400_000)), to: todayStr },
     { label: "This month", from: `${ym}-01`, to: todayStr },
     { label: "Last month", from: `${prev}-01`, to: prevLast },
   ];
