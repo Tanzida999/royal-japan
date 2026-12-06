@@ -8,7 +8,23 @@ function jstDayStart() {
   return new Date(`${jstDate(new Date())}T00:00:00+09:00`).toISOString();
 }
 
-function Tile({ label, value, sub, tone }: { label: string; value: string | number; sub?: string; tone?: "good" | "warn" }) {
+function PickRow({ children, onClick, on, className = "" }: { children: React.ReactNode; onClick?: () => void; on?: boolean; className?: string }) {
+  if (!onClick) return <div className={`flex justify-between text-sm ${className}`}>{children}</div>;
+  return (
+    <button type="button" onClick={onClick} className={`-mx-1.5 flex w-[calc(100%+0.75rem)] items-center justify-between gap-2 rounded-md px-1.5 py-0.5 text-left text-sm hover:bg-primary/10 ${on ? "bg-primary/15 ring-1 ring-primary" : ""} ${className}`}>
+      {children}<span aria-hidden className="text-xs text-primary">›</span>
+    </button>
+  );
+}
+
+function Tile({ label, value, sub, tone, onClick }: { label: string; value: string | number; sub?: string; tone?: "good" | "warn"; onClick?: () => void }) {
+  if (onClick) return (
+    <button type="button" onClick={onClick} className="rounded-lg border bg-background p-3 text-left hover:border-primary hover:bg-primary/5">
+      <div className="text-xs text-muted-foreground">{label} <span className="text-primary">›</span></div>
+      <div className={`text-xl font-bold leading-tight ${tone === "good" ? "text-emerald-700" : tone === "warn" ? "text-amber-700" : ""}`}>{value}</div>
+      {sub && <div className="mt-0.5 text-xs text-muted-foreground">{sub}</div>}
+    </button>
+  );
   return (
     <div className="rounded-lg border bg-background p-3">
       <div className="text-xs text-muted-foreground">{label}</div>
@@ -49,7 +65,34 @@ export type ReceiptMoney = { id: string; shop_id: string; created_at: string; to
 type Ship = { carrier: string | null; status: string; platform?: string | null } | undefined;
 const METHOD_LABEL: Record<string, string> = { Cash: "Cash", Card: "Card", PayPay: "PayPay / QR", Bank: "Bank transfer", COD: "COD" };
 
-export function SalesToday({ rows, shopId, online, costs, isOwner, from, to, receiptsMoney = [], shipOf }: {
+/** Which "What was sold" group a sale line belongs to (same rules as the summary). */
+export function saleKind(r: SaleLike, sh: Ship) {
+  const name = `${r.products?.models?.brand ?? ""} ${r.products?.models?.model ?? ""}`.trim();
+  if (sh && (sh.carrier === "EMS" || /EMS/.test(sh.platform ?? ""))) return "EMS";
+  if (r.product_id) return "Phones";
+  if (r.products?.product_code === "Accessory") return "Accessories";
+  if (/shipping fee|cod/i.test(name)) return "COD fee";
+  if (/repair|service|修理|screen|battery|fix|glass|画面|交換/i.test(name)) return "Repair / service";
+  return "Other items";
+}
+/** Money of one receipt per "Money received" label (Cash, Card, …, COD (delivered) / COD not delivered yet). */
+export function receiptMoney(rc: ReceiptMoney, sh: Ship) {
+  const out: Record<string, number> = {};
+  const parts = Array.isArray(rc.payment_breakdown) && rc.payment_breakdown.length ? rc.payment_breakdown : [{ method: rc.payment ?? "Other", amount: rc.total }];
+  let change = rc.change_due ?? 0;
+  for (const pt of parts) {
+    let amt = Number(pt.amount) || 0;
+    if (pt.method === "Cash" && change > 0) { const c = Math.min(change, amt); amt -= c; change -= c; }
+    const k = pt.method === "COD" || rc.cod ? (sh?.status === "delivered" ? "COD (delivered)" : "COD not delivered yet") : METHOD_LABEL[pt.method] ?? pt.method;
+    out[k] = (out[k] ?? 0) + amt;
+  }
+  return out;
+}
+export type SummaryPick = { kind?: string; money?: string; from: string; to: string };
+
+export function SalesToday({ rows, shopId, online, costs, isOwner, from, to, receiptsMoney = [], shipOf, onPick, picked }: {
+  onPick?: (p: SummaryPick) => void;
+  picked?: { kind?: string; money?: string } | null;
   receiptsMoney?: ReceiptMoney[];
   shipOf?: (receiptId: string | null) => Ship;
   rows: SaleLike[];
@@ -81,35 +124,15 @@ export function SalesToday({ rows, shopId, online, costs, isOwner, from, to, rec
   // what was sold: phones / accessories / repair / EMS / COD fee / other (EMS = whole receipt sent by EMS)
   const kinds: Record<string, { amt: number; n: number }> = {};
   const addK = (k: string, amt: number) => { const c = (kinds[k] ??= { amt: 0, n: 0 }); c.amt += amt; c.n += 1; };
-  for (const r of sold) {
-    const name = `${r.products?.models?.brand ?? ""} ${r.products?.models?.model ?? ""}`.trim();
-    const sh = shipOf?.(r.receipt_id);
-    if (sh && (sh.carrier === "EMS" || /EMS/.test(sh.platform ?? ""))) addK("EMS", r.sale_price);
-    else if (r.product_id) addK("Phones", r.sale_price);
-    else if (r.products?.product_code === "Accessory") addK("Accessories", r.sale_price);
-    else if (/shipping fee|cod/i.test(name)) addK("COD fee", r.sale_price);
-    else if (/repair|service|修理|screen|battery|fix|glass|画面|交換/i.test(name)) addK("Repair / service", r.sale_price);
-    else addK("Other items", r.sale_price);
-  }
+  for (const r of sold) addK(saleKind(r, shipOf?.(r.receipt_id)), r.sale_price);
   // money received, from each receipt's payments (split payments counted per method, change given back taken off cash)
   const soldReceipts = new Set(sold.map((r) => r.receipt_id).filter(Boolean));
   const money: Record<string, number> = {};
   let codOpen = 0;
   for (const rc of receiptsMoney) {
     if (!soldReceipts.has(rc.id)) continue;
-    const parts = Array.isArray(rc.payment_breakdown) && rc.payment_breakdown.length ? rc.payment_breakdown : [{ method: rc.payment ?? "Other", amount: rc.total }];
-    let change = rc.change_due ?? 0;
-    for (const pt of parts) {
-      let amt = Number(pt.amount) || 0;
-      if (pt.method === "Cash" && change > 0) { const c = Math.min(change, amt); amt -= c; change -= c; }
-      if (pt.method === "COD" || rc.cod) {
-        const st = shipOf?.(rc.id)?.status;
-        if (st === "delivered") money["COD (delivered)"] = (money["COD (delivered)"] ?? 0) + amt;
-        else codOpen += amt;
-        continue;
-      }
-      const k = METHOD_LABEL[pt.method] ?? pt.method;
-      money[k] = (money[k] ?? 0) + amt;
+    for (const [k, v] of Object.entries(receiptMoney(rc, shipOf?.(rc.id)))) {
+      if (k === "COD not delivered yet") codOpen += v; else money[k] = (money[k] ?? 0) + v;
     }
   }
   const received = Object.values(money).reduce((a, v) => a + v, 0);
@@ -122,7 +145,7 @@ export function SalesToday({ rows, shopId, online, costs, isOwner, from, to, rec
     <Box title={title} date={dateLabel}>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <Tile label="Sales total" value={yen(amount)} sub={`${receipts} receipt${receipts === 1 ? "" : "s"}`} tone={amount ? "good" : undefined} />
-        <Tile label="Phones sold" value={phones.length} sub={others ? `+ ${others} other item${others === 1 ? "" : "s"}` : "no other items"} />
+        <Tile onClick={onPick && (() => onPick({ kind: "Phones", from: a, to: b }))} label="Phones sold" value={phones.length} sub={others ? `+ ${others} other item${others === 1 ? "" : "s"}` : "no other items"} />
         <Tile label="In store / online" value={yen(amount - onlineAmt)} sub={`online ${yen(onlineAmt)}`} />
         {isOwner
           ? <Tile label="Phone profit" value={yen(profit)} sub={noCost ? `${noCost} phone${noCost === 1 ? "" : "s"} without cost left out` : "sale price − cost"} tone={profit < 0 || noCost ? "warn" : undefined} />
@@ -133,17 +156,17 @@ export function SalesToday({ rows, shopId, online, costs, isOwner, from, to, rec
           <div className="rounded-lg border bg-background p-2.5">
             <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">What was sold</p>
             {Object.entries(kinds).sort((x, y) => y[1].amt - x[1].amt).map(([k, v]) => (
-              <div key={k} className="flex justify-between text-sm"><span>{k} <span className="text-muted-foreground">×{v.n}</span></span><b>{yen(v.amt)}</b></div>
+              <PickRow key={k} on={picked?.kind === k} onClick={onPick && (() => onPick({ kind: k, from: a, to: b }))}><span>{k} <span className="text-muted-foreground">×{v.n}</span></span><b>{yen(v.amt)}</b></PickRow>
             ))}
           </div>
           {receiptsMoney.length > 0 && (
             <div className="rounded-lg border bg-background p-2.5">
               <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Money received</p>
               {Object.entries(money).sort((x, y) => y[1] - x[1]).map(([k, v]) => (
-                <div key={k} className="flex justify-between text-sm"><span>{k}</span><b>{yen(v)}</b></div>
+                <PickRow key={k} on={picked?.money === k} onClick={onPick && (() => onPick({ money: k, from: a, to: b }))}><span>{k}</span><b>{yen(v)}</b></PickRow>
               ))}
               <div className="mt-1 flex justify-between border-t pt-1 text-sm font-semibold"><span>Received</span><span className="text-emerald-700">{yen(received)}</span></div>
-              {codOpen > 0 && <div className="flex justify-between text-sm text-amber-800"><span>COD not delivered yet</span><b>{yen(codOpen)}</b></div>}
+              {codOpen > 0 && <PickRow on={picked?.money === "COD not delivered yet"} className="text-amber-800" onClick={onPick && (() => onPick({ money: "COD not delivered yet", from: a, to: b }))}><span>COD not delivered yet</span><b>{yen(codOpen)}</b></PickRow>}
             </div>
           )}
         </div>

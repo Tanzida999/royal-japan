@@ -1,4 +1,4 @@
-import { SalesToday, type ReceiptMoney } from "@/components/TodaySummary";
+import { SalesToday, receiptMoney, saleKind, type ReceiptMoney, type SummaryPick } from "@/components/TodaySummary";
 import { ShopScope } from "@/components/ShopScope";
 import { FixSaleBox } from "@/components/FixSaleBox";
 import { LiveStatus, useParcelLive } from "@/components/LiveStatus";
@@ -82,6 +82,7 @@ function Sales() {
   const [shipEdit, setShipEdit] = useState<ShipmentEdit | null>(null);
   const [shipMsg, setShipMsg] = useState("");
   const [openLive, setOpenLive] = useState<string | null>(null);
+  const [pick, setPick] = useState<{ kind?: string; money?: string } | null>(null);
   // payments of each receipt (split payments, change, COD) for "Money received" in the summary
   const { data: receiptsMoney = [] } = useQuery({
     queryKey: ["sales-list", "receipt-money", me?.id ?? "", shop],
@@ -144,6 +145,15 @@ function Sales() {
     { label: "This month", from: `${ym}-01`, to: todayStr },
     { label: "Last month", from: `${prev}-01`, to: prevLast },
   ];
+  // receipt id → money per label, for clicking "Money received" rows
+  const moneyOf: Record<string, Record<string, number>> = {};
+  for (const rc of receiptsMoney) moneyOf[rc.id] = receiptMoney(rc, shipments[rc.id]);
+  function choosePick(p: SummaryPick) {
+    const same = pick && pick.kind === p.kind && pick.money === p.money;
+    setPick(same ? null : { kind: p.kind, money: p.money });
+    if (!same) { setFrom(p.from === "0000-01-01" ? "" : p.from); setTo(p.to); }
+    setTimeout(() => document.getElementById("sales-table")?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+  }
   const staffName = (r: SaleRow) => (r.staff_code && people[r.staff_code]) || people[r.sold_by] || "";
   const q = search.trim().toLowerCase();
   const filtered = rows.filter((r) => {
@@ -154,6 +164,8 @@ function Sales() {
     const online = Boolean(r.receipt_id && shipments[r.receipt_id]);
     if (channel === "online" && !online) return false;
     if (channel === "in_store" && online) return false;
+    if (pick?.kind && (r.returned_at || saleKind(r, r.receipt_id ? shipments[r.receipt_id] : undefined) !== pick.kind)) return false;
+    if (pick?.money && (r.returned_at || !r.receipt_id || !(moneyOf[r.receipt_id]?.[pick.money] > 0))) return false;
     if (!q) return true;
     const p = r.products;
     return [r.receipt_no, r.customer_name, p?.product_code, p?.imei, p?.models?.brand, p?.models?.model, staffName(r)]
@@ -260,7 +272,7 @@ function Sales() {
         ))}
       </div>
       <SalesToday rows={rows} shopId={shop} online={(id) => Boolean(id && shipments[id])} costs={costs} isOwner={isOwner} from={from} to={to}
-        receiptsMoney={receiptsMoney} shipOf={(id) => (id ? shipments[id] : undefined)} />
+        receiptsMoney={receiptsMoney} shipOf={(id) => (id ? shipments[id] : undefined)} onPick={choosePick} picked={pick} />
       {(() => {
         // Each staff's sales per day (owner/manager: everyone; staff: only their own). Dates: the From–to boxes, else this month.
         const a0 = from || `${ym}-01`, b0 = to || todayStr;
@@ -321,7 +333,14 @@ function Sales() {
       {returning && <ReturnSaleBox sale={returning} shopId={currentShop || ""} onClose={() => { setReturning(null); setFinding(false); }} />}
       {salesError && <p role="alert" className="text-destructive">Could not load sales history</p>}
       {reprintError && <p role="alert" className="text-destructive">{reprintError}</p>}
-      <div className="text-sm text-muted-foreground">
+      {pick && (
+        <div id="sales-table" className="flex scroll-mt-24 flex-wrap items-center gap-2 rounded-lg border-2 border-primary/40 bg-primary/5 p-2 text-sm">
+          <span>Showing only <strong>{pick.kind ?? pick.money}</strong>{from || to ? ` · ${from || "start"} – ${to || "today"}` : ""}</span>
+          {pick.money?.startsWith("COD") && <Link to="/shipments" className="font-semibold text-primary underline-offset-2 hover:underline">Open Shipments (live tracking) ›</Link>}
+          <Button size="sm" variant="outline" className="ml-auto" onClick={() => setPick(null)}>✕ Show all sales</Button>
+        </div>
+      )}
+      <div className="text-sm text-muted-foreground" {...(pick ? {} : { id: "sales-table" })}>
         Total: <span className="font-semibold text-foreground">{yen(total)}</span>
         {isOwner && <> · Phone profit: <span className="font-semibold text-foreground">{yen(profit)}</span></>}
         {filtered.some((r) => r.returned_at) && <> · <Link to="/returns" className="font-semibold text-amber-700 underline-offset-2 hover:underline">Returned: {filtered.filter((r) => r.returned_at).length} ({yen(filtered.filter((r) => r.returned_at).reduce((a, r) => a + r.sale_price, 0))}) — not in the total</Link></>}
