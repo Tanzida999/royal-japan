@@ -43,6 +43,24 @@ export function searchModels(models: PickerModel[], query: string, brand = "", l
     .map((x) => x.m);
 }
 
+// model words → the brand that makes them (stops "Apple Reno 13 A" / "Apple Galaxy …")
+const FAMILY: [RegExp, string][] = [
+  [/\b(iphone|ipad|macbook|imac|airpods|apple watch|mac mini)\b/i, "Apple"],
+  [/\b(galaxy)\b/i, "Samsung"], [/\b(pixel)\b/i, "Google"], [/\b(xperia)\b/i, "Sony"], [/\b(aquos)\b/i, "Sharp"],
+  [/\b(reno|find x|oppo)\b/i, "OPPO"], [/\b(redmi|poco|xiaomi|mi \d)\b/i, "Xiaomi"], [/\b(arrows)\b/i, "Fujitsu"],
+  [/\b(digno|torque|basio|kyocera)\b/i, "Kyocera"], [/\b(zenfone|rog phone)\b/i, "ASUS"], [/\b(moto|razr)\b/i, "Motorola"],
+  [/\b(nothing phone)\b/i, "Nothing"], [/\b(nintendo switch|switch oled|switch 2)\b/i, "Nintendo"], [/\b(playstation|ps5|ps4)\b/i, "Sony"],
+  [/\b(surface)\b/i, "Microsoft"], [/\b(thinkpad|lenovo)\b/i, "Lenovo"], [/\b(huawei|nova \d|p\d0 )\b/i, "Huawei"],
+];
+export function brandFromModel(model: string) { return FAMILY.find(([re]) => re.test(model))?.[1] ?? ""; }
+/** Tidy a typed model: drop the brand at the start ("LG Lg Style" → "Style"), single spaces, "5 th" → "5th". */
+export function cleanModelName(brand: string, model: string) {
+  let m = model.trim().replace(/\s+/g, " ").replace(/(\d) (st|nd|rd|th)\b/gi, "$1$2");
+  const b = brand.trim();
+  if (b && m.toLowerCase().startsWith(b.toLowerCase() + " ")) m = m.slice(b.length + 1);
+  return m;
+}
+
 function guessCategory(categories: Category[], brand: string, model: string, current: string) {
   if (current) return current;
   const t = `${brand} ${model}`.toLowerCase();
@@ -116,35 +134,60 @@ export const ModelPicker = forwardRef<HTMLInputElement, Props>(function ModelPic
     const known = brands.find((b) => typed.toLowerCase().startsWith(b.toLowerCase() + " "));
     const b = brand || known || "";
     const model = known ? typed.slice(known.length).trim() : typed;
-    setAdding({ brand: b, model, category: guessCategory(activeCats, b, model, categoryId) });
+    const bb = b || brandFromModel(model);
+    setAdding({ brand: bb, model, category: guessCategory(activeCats, bb, model, categoryId) });
     setError("");
   }
 
   async function saveNew() {
     if (!adding) return;
     setBusy(true); setError("");
-    const { data, error: e } = await db.rpc("add_model", { _brand: adding.brand, _model: adding.model, _category_id: adding.category || null });
+    const brandName = brands.find((x) => x.toLowerCase() === adding.brand.trim().toLowerCase()) ?? adding.brand.trim();
+    const { data, error: e } = await db.rpc("add_model", { _brand: brandName, _model: cleanModelName(brandName, adding.model), _category_id: adding.category || null });
     setBusy(false);
     if (e) return setError(/add_model/.test(e.message) ? "Ask the owner to run the latest database update first." : e.message);
     await qc.invalidateQueries({ queryKey: ["models"] });
     pick(data as PickerModel);
   }
 
+  const suggested = adding ? brandFromModel(adding.model) : "";
+  const wrongBrand = Boolean(adding && suggested && adding.brand.trim() && suggested.toLowerCase() !== adding.brand.trim().toLowerCase());
+  const preview = adding ? `${adding.brand.trim()} ${cleanModelName(adding.brand, adding.model)}`.trim() : "";
+  const twin = adding ? models.find((m) => `${m.brand} ${m.model}`.toLowerCase().replace(/\s+/g, "") === preview.toLowerCase().replace(/\s+/g, "")) : undefined;
   const addForm = adding && (
-    <div className="space-y-2 rounded-lg border border-primary/40 bg-primary/5 p-3">
-      <p className="text-sm font-semibold">Add a new model</p>
-      <div className="grid gap-2 sm:grid-cols-3">
-        <Input aria-label="New model brand" placeholder="Brand (e.g. Apple)" list="model-picker-brands" value={adding.brand} onChange={(e) => setAdding({ ...adding, brand: e.target.value })} />
-        <Input aria-label="New model name" placeholder="Model (e.g. iPhone 17 Pro)" value={adding.model} onChange={(e) => setAdding({ ...adding, model: e.target.value })} />
+    <div className="space-y-3 rounded-lg border-2 border-primary/40 bg-primary/5 p-3">
+      <p className="text-sm font-semibold">Add a new model (not in the list)</p>
+      <div className="space-y-1">
+        <p className="text-xs font-medium text-muted-foreground">1 · Brand — tap one, or type a new brand</p>
+        <div className="flex flex-wrap gap-1.5">
+          {brands.slice(0, 14).map((b) => <Button key={b} type="button" size="sm" variant={adding.brand.trim().toLowerCase() === b.toLowerCase() ? "default" : "outline"} onClick={() => setAdding({ ...adding, brand: b, category: guessCategory(activeCats, b, adding.model, "") || adding.category })}>{b}</Button>)}
+        </div>
+        <Input aria-label="New model brand" placeholder="Other brand (e.g. Huawei)" list="model-picker-brands" value={adding.brand} onChange={(e) => setAdding({ ...adding, brand: e.target.value })} />
+      </div>
+      <label className="block space-y-1">
+        <span className="text-xs font-medium text-muted-foreground">2 · Model name (without the brand)</span>
+        <Input aria-label="New model name" placeholder="e.g. Reno 13 A, iPhone 17 Pro, Galaxy S25" value={adding.model}
+          onChange={(e) => { const model = e.target.value; const sb = brandFromModel(model); setAdding({ ...adding, model, brand: adding.brand.trim() ? adding.brand : sb, category: adding.category || guessCategory(activeCats, adding.brand || sb, model, "") }); }} />
+      </label>
+      <label className="block space-y-1">
+        <span className="text-xs font-medium text-muted-foreground">3 · Category</span>
         <select aria-label="New model category" className="field" value={adding.category} onChange={(e) => setAdding({ ...adding, category: e.target.value })}>
-          <option value="">Category…</option>
+          <option value="">Pick a category…</option>
           {activeCats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
         </select>
-      </div>
+      </label>
       <datalist id="model-picker-brands">{[...new Set(models.map((m) => m.brand))].map((b) => <option key={b} value={b} />)}</datalist>
+      {wrongBrand && (
+        <p className="rounded-md bg-amber-50 p-2 text-sm text-amber-900">
+          “{adding.model.trim()}” is usually a <strong>{suggested}</strong> model, not {adding.brand.trim()}.{" "}
+          <button type="button" className="font-semibold text-primary underline" onClick={() => setAdding({ ...adding, brand: suggested })}>Use {suggested}</button>
+        </p>
+      )}
+      {preview && adding.model.trim() && <p className="text-sm">Will be saved as: <strong>{preview}</strong></p>}
+      {twin && <p className="text-sm text-amber-800">This model is already in the list. <button type="button" className="font-semibold text-primary underline" onClick={() => pick(twin)}>Use {twin.brand} {twin.model}</button></p>}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       <div className="flex gap-2">
-        <Button type="button" disabled={busy || !adding.brand.trim() || !adding.model.trim() || !adding.category} onClick={() => void saveNew()}>{busy ? "Saving…" : "Save model"}</Button>
+        <Button type="button" disabled={busy || !adding.brand.trim() || !adding.model.trim() || !adding.category} onClick={() => void saveNew()}>{busy ? "Saving…" : "Save model & use it"}</Button>
         <Button type="button" variant="ghost" onClick={() => setAdding(null)}>Cancel</Button>
       </div>
     </div>
