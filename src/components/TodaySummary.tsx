@@ -124,6 +124,8 @@ export function SalesToday({ rows, shopId, online, costs, isOwner, from, to, rec
   // what was sold: phones / accessories / repair / EMS / COD fee / other (EMS = whole receipt sent by EMS)
   const kinds: Record<string, { amt: number; n: number }> = {};
   const addK = (k: string, amt: number) => { const c = (kinds[k] ??= { amt: 0, n: 0 }); c.amt += amt; c.n += 1; };
+  // EMS and repair are always listed (also when 0) so they can be opened from here
+  kinds["EMS"] = { amt: 0, n: 0 }; kinds["Repair / service"] = { amt: 0, n: 0 };
   for (const r of sold) addK(saleKind(r, shipOf?.(r.receipt_id)), r.sale_price);
   // money received, from each receipt's payments (split payments counted per method, change given back taken off cash)
   const soldReceipts = new Set(sold.map((r) => r.receipt_id).filter(Boolean));
@@ -155,7 +157,7 @@ export function SalesToday({ rows, shopId, online, costs, isOwner, from, to, rec
         <div className="grid gap-2 sm:grid-cols-2">
           <div className="rounded-lg border bg-background p-2.5">
             <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">What was sold</p>
-            {Object.entries(kinds).sort((x, y) => y[1].amt - x[1].amt).map(([k, v]) => (
+            {Object.entries(kinds).sort((x, y) => y[1].amt - x[1].amt || (x[0] === "EMS" ? -1 : 1)).map(([k, v]) => (
               <PickRow key={k} on={picked?.kind === k} onClick={onPick && (() => onPick({ kind: k, from: a, to: b }))}><span>{k} <span className="text-muted-foreground">×{v.n}</span></span><b>{yen(v.amt)}</b></PickRow>
             ))}
           </div>

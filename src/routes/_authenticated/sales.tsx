@@ -336,7 +336,9 @@ function Sales() {
       {pick && (
         <div id="sales-table" className="flex scroll-mt-24 flex-wrap items-center gap-2 rounded-lg border-2 border-primary/40 bg-primary/5 p-2 text-sm">
           <span>Showing only <strong>{pick.kind ?? pick.money}</strong>{from || to ? ` · ${from || "start"} – ${to || "today"}` : ""}</span>
-          {pick.money?.startsWith("COD") && <Link to="/shipments" className="font-semibold text-primary underline-offset-2 hover:underline">Open Shipments (live tracking) ›</Link>}
+          {(pick.money?.startsWith("COD") || pick.kind === "EMS") && <a href={pick.kind === "EMS" ? "/shipments?type=ems" : "/shipments"} className="font-semibold text-primary underline-offset-2 hover:underline">Open Shipments (live tracking) ›</a>}
+          {pick.kind === "EMS" && <span className="text-muted-foreground">New EMS: New Sale → ✈ EMS service tile</span>}
+          {pick.kind === "Repair / service" && <span className="text-muted-foreground">New repair: New Sale → Repair/Service tile</span>}
           <Button size="sm" variant="outline" className="ml-auto" onClick={() => setPick(null)}>✕ Show all sales</Button>
         </div>
       )}

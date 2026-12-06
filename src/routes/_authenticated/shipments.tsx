@@ -44,7 +44,7 @@ function Shipments() {
   const [status, setStatus] = useState(""); // owner: show every parcel, delivered too
   const [search, setSearch] = useState("");
   const [edit, setEdit] = useState<Shipment | null>(null);
-  const [kind, setKind] = useState<"" | "japan" | "ems">("");
+  const [kind, setKind] = useState<"" | "japan" | "ems">(() => (typeof window !== "undefined" && /[?&]type=ems\b/.test(window.location.search) ? "ems" : ""));
   const [openLive, setOpenLive] = useState<string | null>(null);
 
   const { data: rows = [], isLoading, error } = useQuery({
