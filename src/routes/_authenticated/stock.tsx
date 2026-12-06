@@ -139,6 +139,7 @@ function Stock() {
                 <td className="p-2 font-mono">
                   <Link to="/product/$id" params={{ id: r.id }} className="text-primary underline-offset-2 hover:underline">{r.product_code}</Link>
                   {r.tracking_number && <span className="ml-1 rounded bg-accent px-1.5 py-0.5 font-sans text-xs font-semibold">Shipping</span>}
+                  {bookings[r.id] && <div className="mt-1 inline-block rounded bg-amber-100 px-1.5 py-0.5 font-sans text-xs font-semibold text-amber-900" title={bookedText(bookings[r.id]!)}>📅 {bookings[r.id]!.customer} · till {new Date(bookings[r.id]!.booked_until).toLocaleDateString("en-GB", { timeZone: "Asia/Tokyo", day: "numeric", month: "numeric" })}{bookings[r.id]!.advance_amount ? ` · ¥${bookings[r.id]!.advance_amount!.toLocaleString("ja-JP")} paid` : ""}</div>}
                   <div className="text-xs text-muted-foreground">{r.imei}</div>
                 </td>
                 <td className="p-2">{r.models?.brand} {r.models?.model}</td>
