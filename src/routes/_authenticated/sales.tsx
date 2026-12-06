@@ -1,4 +1,4 @@
-import { SalesToday } from "@/components/TodaySummary";
+import { SalesToday, type ReceiptMoney } from "@/components/TodaySummary";
 import { ShopScope } from "@/components/ShopScope";
 import { FixSaleBox } from "@/components/FixSaleBox";
 import { LiveStatus, useParcelLive } from "@/components/LiveStatus";
@@ -82,6 +82,23 @@ function Sales() {
   const [shipEdit, setShipEdit] = useState<ShipmentEdit | null>(null);
   const [shipMsg, setShipMsg] = useState("");
   const [openLive, setOpenLive] = useState<string | null>(null);
+  // payments of each receipt (split payments, change, COD) for "Money received" in the summary
+  const { data: receiptsMoney = [] } = useQuery({
+    queryKey: ["sales-list", "receipt-money", me?.id ?? "", shop],
+    enabled: Boolean(me?.id),
+    queryFn: async () => {
+      const out: ReceiptMoney[] = [];
+      for (let start = 0; ; start += 1000) {
+        let q = db.from("receipts").select("id, shop_id, created_at, total, change_due, payment, payment_breakdown, cod").order("created_at", { ascending: false }).range(start, start + 999);
+        if (shop) q = q.eq("shop_id", shop);
+        const { data, error } = await q;
+        if (error) return out;
+        out.push(...(data as ReceiptMoney[]));
+        if ((data ?? []).length < 1000) break;
+      }
+      return out;
+    },
+  });
   const { data: shipments = {} } = useQuery({
     queryKey: ["shipments", "by-receipt"],
     queryFn: async () => {
@@ -242,7 +259,8 @@ function Sales() {
           <Button key={pr.label} size="sm" variant={from === pr.from && to === pr.to ? "default" : "outline"} onClick={() => { setFrom(pr.from); setTo(pr.to); }}>{pr.label}</Button>
         ))}
       </div>
-      <SalesToday rows={rows} shopId={shop} online={(id) => Boolean(id && shipments[id])} costs={costs} isOwner={isOwner} from={from} to={to} />
+      <SalesToday rows={rows} shopId={shop} online={(id) => Boolean(id && shipments[id])} costs={costs} isOwner={isOwner} from={from} to={to}
+        receiptsMoney={receiptsMoney} shipOf={(id) => (id ? shipments[id] : undefined)} />
       {(() => {
         // Each staff's sales per day (owner/manager: everyone; staff: only their own). Dates: the From–to boxes, else this month.
         const a0 = from || `${ym}-01`, b0 = to || todayStr;

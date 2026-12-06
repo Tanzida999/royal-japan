@@ -45,7 +45,13 @@ type SaleLike = {
 const fmtDay = (d: string) => new Date(`${d}T12:00:00+09:00`).toLocaleDateString("en-GB", { timeZone: "Asia/Tokyo", day: "numeric", month: "short", year: "numeric" });
 
 /** Sales summary for a JST date range (default: today). Follows the page's shop choice; returns are not counted. */
-export function SalesToday({ rows, shopId, online, costs, isOwner, from, to }: {
+export type ReceiptMoney = { id: string; shop_id: string; created_at: string; total: number; change_due: number | null; payment: string | null; payment_breakdown: { method: string; amount: number }[] | null; cod: boolean | null };
+type Ship = { carrier: string | null; status: string; platform?: string | null } | undefined;
+const METHOD_LABEL: Record<string, string> = { Cash: "Cash", Card: "Card", PayPay: "PayPay / QR", Bank: "Bank transfer", COD: "COD" };
+
+export function SalesToday({ rows, shopId, online, costs, isOwner, from, to, receiptsMoney = [], shipOf }: {
+  receiptsMoney?: ReceiptMoney[];
+  shipOf?: (receiptId: string | null) => Ship;
   rows: SaleLike[];
   shopId: string;
   online: (receiptId: string | null) => boolean;
@@ -72,6 +78,41 @@ export function SalesToday({ rows, shopId, online, costs, isOwner, from, to }: {
   const onlineAmt = sold.filter((r) => online(r.receipt_id)).reduce((a, r) => a + r.sale_price, 0);
   const byPay: Record<string, number> = {};
   for (const r of sold) byPay[r.payment || "Other"] = (byPay[r.payment || "Other"] ?? 0) + r.sale_price;
+  // what was sold: phones / accessories / repair / EMS / COD fee / other (EMS = whole receipt sent by EMS)
+  const kinds: Record<string, { amt: number; n: number }> = {};
+  const addK = (k: string, amt: number) => { const c = (kinds[k] ??= { amt: 0, n: 0 }); c.amt += amt; c.n += 1; };
+  for (const r of sold) {
+    const name = `${r.products?.models?.brand ?? ""} ${r.products?.models?.model ?? ""}`.trim();
+    const sh = shipOf?.(r.receipt_id);
+    if (sh && (sh.carrier === "EMS" || /EMS/.test(sh.platform ?? ""))) addK("EMS", r.sale_price);
+    else if (r.product_id) addK("Phones", r.sale_price);
+    else if (r.products?.product_code === "Accessory") addK("Accessories", r.sale_price);
+    else if (/shipping fee|cod/i.test(name)) addK("COD fee", r.sale_price);
+    else if (/repair|service|修理|screen|battery|fix|glass|画面|交換/i.test(name)) addK("Repair / service", r.sale_price);
+    else addK("Other items", r.sale_price);
+  }
+  // money received, from each receipt's payments (split payments counted per method, change given back taken off cash)
+  const soldReceipts = new Set(sold.map((r) => r.receipt_id).filter(Boolean));
+  const money: Record<string, number> = {};
+  let codOpen = 0;
+  for (const rc of receiptsMoney) {
+    if (!soldReceipts.has(rc.id)) continue;
+    const parts = Array.isArray(rc.payment_breakdown) && rc.payment_breakdown.length ? rc.payment_breakdown : [{ method: rc.payment ?? "Other", amount: rc.total }];
+    let change = rc.change_due ?? 0;
+    for (const pt of parts) {
+      let amt = Number(pt.amount) || 0;
+      if (pt.method === "Cash" && change > 0) { const c = Math.min(change, amt); amt -= c; change -= c; }
+      if (pt.method === "COD" || rc.cod) {
+        const st = shipOf?.(rc.id)?.status;
+        if (st === "delivered") money["COD (delivered)"] = (money["COD (delivered)"] ?? 0) + amt;
+        else codOpen += amt;
+        continue;
+      }
+      const k = METHOD_LABEL[pt.method] ?? pt.method;
+      money[k] = (money[k] ?? 0) + amt;
+    }
+  }
+  const received = Object.values(money).reduce((a, v) => a + v, 0);
   // phones without a cost (¥0 / missing) would show the whole price as profit, so they are left out and counted
   const withCost = phones.filter((r) => (costs[r.product_id] ?? 0) > 0);
   const noCost = phones.length - withCost.length;
@@ -87,8 +128,28 @@ export function SalesToday({ rows, shopId, online, costs, isOwner, from, to }: {
           ? <Tile label="Phone profit" value={yen(profit)} sub={noCost ? `${noCost} phone${noCost === 1 ? "" : "s"} without cost left out` : "sale price − cost"} tone={profit < 0 || noCost ? "warn" : undefined} />
           : <Tile label={isToday ? "Returns today" : "Returns"} value={returned.length} sub={returned.length ? `${yen(returned.reduce((a, r) => a + r.sale_price, 0))} not counted` : "none"} tone={returned.length ? "warn" : undefined} />}
       </div>
+      {sold.length > 0 && (
+        <div className="grid gap-2 sm:grid-cols-2">
+          <div className="rounded-lg border bg-background p-2.5">
+            <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">What was sold</p>
+            {Object.entries(kinds).sort((x, y) => y[1].amt - x[1].amt).map(([k, v]) => (
+              <div key={k} className="flex justify-between text-sm"><span>{k} <span className="text-muted-foreground">×{v.n}</span></span><b>{yen(v.amt)}</b></div>
+            ))}
+          </div>
+          {receiptsMoney.length > 0 && (
+            <div className="rounded-lg border bg-background p-2.5">
+              <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Money received</p>
+              {Object.entries(money).sort((x, y) => y[1] - x[1]).map(([k, v]) => (
+                <div key={k} className="flex justify-between text-sm"><span>{k}</span><b>{yen(v)}</b></div>
+              ))}
+              <div className="mt-1 flex justify-between border-t pt-1 text-sm font-semibold"><span>Received</span><span className="text-emerald-700">{yen(received)}</span></div>
+              {codOpen > 0 && <div className="flex justify-between text-sm text-amber-800"><span>COD not delivered yet</span><b>{yen(codOpen)}</b></div>}
+            </div>
+          )}
+        </div>
+      )}
       <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
-        {Object.keys(byPay).length === 0
+        {receiptsMoney.length > 0 ? (sold.length === 0 && <span className="text-muted-foreground">{isToday ? "No sales yet today." : "No sales in these dates."}</span>) : Object.keys(byPay).length === 0
           ? <span className="text-muted-foreground">{isToday ? "No sales yet today." : "No sales in these dates."}</span>
           : Object.entries(byPay).sort((a, b) => b[1] - a[1]).map(([k, v]) => <span key={k}><span className="text-muted-foreground">{k}</span> <b>{yen(v)}</b></span>)}
         {!isToday && days > 0 && <span><span className="text-muted-foreground">Days with sales</span> <b>{days}</b> · <span className="text-muted-foreground">per day</span> <b>{yen(Math.round(sold.reduce((x, r) => x + r.sale_price, 0) / days))}</b></span>}
