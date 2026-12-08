@@ -85,6 +85,7 @@ function Sales() {
   const [shipMsg, setShipMsg] = useState("");
   const [openLive, setOpenLive] = useState<string | null>(null);
   const [pick, setPick] = useState<{ kind?: string; money?: string } | null>(null);
+  const [autoEdit, setAutoEdit] = useState(false);
   // payments of each receipt (split payments, change, COD) for "Money received" in the summary
   const { data: receiptsMoney = [] } = useQuery({
     queryKey: ["sales-list", "receipt-money", me?.id ?? "", shop],
@@ -197,6 +198,19 @@ function Sales() {
   // live parcel status for the online sales on screen (newest first)
   const shownShipments = [...new Map(filtered.filter((r) => r.receipt_id && shipments[r.receipt_id]?.tracking_number).map((r) => [r.receipt_id!, shipments[r.receipt_id!]])).values()];
   const { live, liveLoading } = useParcelLive(shownShipments.map((x) => ({ id: x.id, carrier: x.carrier, tracking_number: x.tracking_number, status: x.status, note: x.note })));
+  async function openReceipt(r: SaleRow, edit: boolean) {
+    const p = r.products;
+    setAutoEdit(edit);
+                        setReprintError("");
+                        if (r.receipt_id) {
+                          const { data, error } = await supabase.from("receipts").select("*").eq("id", r.receipt_id).single();
+                          if (error) return setReprintError(error.message);
+                          const view = receiptView(data);
+                          setReceipt(view); setReceiptId(data.id); setFixInfo({ customer: data.customer_name ?? "", phone: data.customer_phone ?? "", staff: data.staff_code ?? "", no: data.receipt_no, payment: Array.isArray(data.payment_breakdown) && data.payment_breakdown.length > 1 ? "Split" : data.payment ?? "", ems: /EMS/.test(data.platform ?? ""), cod: Boolean(data.cod) }); setNoteDraft(view.note ?? ""); setNoteMsg(""); setDateDraft(new Date(new Date(data.created_at).getTime() + 9 * 3600_000).toISOString().slice(0, 10)); setDateReason(""); setDateMsg("");
+                        } else {
+                          setReceiptId(""); setReceipt({ shop: r.shops?.name ?? "", receipt_no: r.receipt_no, date: jstDateTime(r.created_at), item: `${p?.models?.brand} ${p?.models?.model} ${p?.storage} ${p?.color}`, imei: p?.imei ?? "", price: r.sale_price, payment: r.payment, customer: r.customer_name ?? "", staff: staffName(r) });
+                        }
+  }
   if (receipt) {
     return (
       <div className="space-y-4">
@@ -238,7 +252,7 @@ function Sales() {
         )}
         {receiptId && canFixDate && fixInfo && <FixSaleBox key={receiptId} receiptId={receiptId} receiptNo={fixInfo.no} payment={fixInfo.payment} isEms={fixInfo.ems} cod={fixInfo.cod} />}
         {receiptId && isOwner && fixInfo && (
-          <OwnerSaleEditor key={`ed-${receiptId}`} receiptId={receiptId} receiptNo={fixInfo.no} customer={fixInfo.customer} phone={fixInfo.phone} staffCode={fixInfo.staff}
+          <OwnerSaleEditor key={`ed-${receiptId}-${autoEdit}`} startOpen={autoEdit} receiptId={receiptId} receiptNo={fixInfo.no} customer={fixInfo.customer} phone={fixInfo.phone} staffCode={fixInfo.staff}
             items={rows.filter((r) => r.receipt_id === receiptId && !r.returned_at).map((r) => ({ id: r.id, type: r.product_id ? "phone" as const : "line" as const, price: r.sale_price,
               name: `${r.products?.models?.brand ?? ""} ${r.products?.models?.model ?? ""}${r.product_id ? ` ${r.products?.storage ?? ""} · ${r.products?.product_code ?? ""}` : ""}`.trim() }))}
             onDeleted={() => { setReceipt(null); setReceiptId(""); }} />
@@ -413,23 +427,10 @@ function Sales() {
                   <td className="p-2 text-right">{r.returned_at ? <><s className="text-muted-foreground">{yen(r.sale_price)}</s><div className="text-xs font-semibold text-amber-700">Returned {jstDate(r.returned_at)}</div></> : yen(r.sale_price)}</td>
                   {isOwner && <td className="p-2 text-right">{r.returned_at ? "—" : costs[r.product_id] != null ? yen(r.sale_price - (costs[r.product_id] ?? 0)) : "—"}</td>}
                   <td className="p-2">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={async () => {
-                        setReprintError("");
-                        if (r.receipt_id) {
-                          const { data, error } = await supabase.from("receipts").select("*").eq("id", r.receipt_id).single();
-                          if (error) return setReprintError(error.message);
-                          const view = receiptView(data);
-                          setReceipt(view); setReceiptId(data.id); setFixInfo({ customer: data.customer_name ?? "", phone: data.customer_phone ?? "", staff: data.staff_code ?? "", no: data.receipt_no, payment: Array.isArray(data.payment_breakdown) && data.payment_breakdown.length > 1 ? "Split" : data.payment ?? "", ems: /EMS/.test(data.platform ?? ""), cod: Boolean(data.cod) }); setNoteDraft(view.note ?? ""); setNoteMsg(""); setDateDraft(new Date(new Date(data.created_at).getTime() + 9 * 3600_000).toISOString().slice(0, 10)); setDateReason(""); setDateMsg("");
-                        } else {
-                          setReceiptId(""); setReceipt({ shop: r.shops?.name ?? "", receipt_no: r.receipt_no, date: jstDateTime(r.created_at), item: `${p?.models?.brand} ${p?.models?.model} ${p?.storage} ${p?.color}`, imei: p?.imei ?? "", price: r.sale_price, payment: r.payment, customer: r.customer_name ?? "", staff: staffName(r) });
-                        }
-                      }}
-                    >
-                      Reprint receipt
-                    </Button>
+                    <div className="flex flex-wrap justify-end gap-1">
+                      <Button size="sm" variant="outline" onClick={() => void openReceipt(r, false)}>Reprint receipt</Button>
+                      {isOwner && !r.returned_at && r.receipt_id && <Button size="sm" variant="outline" className="border-red-300 text-red-700 hover:bg-red-50" onClick={() => void openReceipt(r, true)}>✎ Edit</Button>}
+                    </div>
                   </td>
                 </tr>
               );

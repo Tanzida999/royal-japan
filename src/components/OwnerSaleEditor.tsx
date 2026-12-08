@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { db } from "@/lib/catalog";
 import { yen } from "@/lib/app";
@@ -8,11 +8,13 @@ import { Input } from "@/components/ui/input";
 export type EditItem = { id: string; type: "phone" | "line"; name: string; price: number };
 
 /** Owner only: change customer, staff and item prices of a sale, remove an item, or delete the whole sale. Everything is logged. */
-export function OwnerSaleEditor({ receiptId, receiptNo, items, customer, phone, staffCode, onDeleted }: {
-  receiptId: string; receiptNo: string; items: EditItem[]; customer: string; phone: string; staffCode: string; onDeleted: () => void;
+export function OwnerSaleEditor({ receiptId, receiptNo, items, customer, phone, staffCode, onDeleted, startOpen = false }: {
+  startOpen?: boolean; receiptId: string; receiptNo: string; items: EditItem[]; customer: string; phone: string; staffCode: string; onDeleted: () => void;
 }) {
   const qc = useQueryClient();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(startOpen);
+  // opened from the ✎ Edit button in the list: jump straight to the editor
+  useEffect(() => { if (startOpen) setTimeout(() => document.getElementById("owner-sale-editor")?.scrollIntoView({ behavior: "smooth", block: "start" }), 150); }, [startOpen]);
   const [name, setName] = useState(customer);
   const [tel, setTel] = useState(phone);
   const [code, setCode] = useState(staffCode);
@@ -59,7 +61,7 @@ export function OwnerSaleEditor({ receiptId, receiptNo, items, customer, phone, 
     </div>
   );
   return (
-    <div className="no-print mx-auto max-w-md space-y-3 rounded-xl border-2 border-red-300 bg-red-50/30 p-3">
+    <div id="owner-sale-editor" className="no-print mx-auto max-w-md scroll-mt-20 space-y-3 rounded-xl border-2 border-red-300 bg-red-50/30 p-3">
       <div className="flex items-center justify-between"><p className="font-semibold">Edit {receiptNo}</p><Button size="sm" variant="ghost" onClick={() => setOpen(false)}>Close</Button></div>
       <div className="grid gap-2 sm:grid-cols-2">
         <label className="space-y-1 text-sm">Customer<Input value={name} maxLength={100} onChange={(e) => setName(e.target.value)} /></label>
