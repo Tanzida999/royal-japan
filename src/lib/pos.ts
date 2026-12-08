@@ -34,3 +34,6 @@ export const payLabel = (m: string | null | undefined) => (m ? PAY_LABEL[m] ?? m
 export const CARD_TYPES = ["SMBC", "KPay"] as const;
 /** "Credit card · SMBC" for a payment part. */
 export const partLabel = (p: { method: string; card?: string | null }) => (p.method === "Card" && p.card ? `${payLabel("Card")} · ${p.card}` : payLabel(p.method));
+
+/** 買取日本 LINE Official Account (@844awkvy): printed as a QR code on every receipt */
+export const LINE_URL = "https://line.me/R/ti/p/@844awkvy";
