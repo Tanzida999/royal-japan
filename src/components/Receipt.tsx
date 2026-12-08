@@ -67,20 +67,13 @@ export function Receipt({ receipt, format = "thermal" }: { receipt: ReceiptData;
       <div className="text-xs">Staff: {receipt.staff}</div>
       {receipt.note && <div className="space-y-1 border-t pt-2"><div className="text-xs font-bold">Notes</div><div className="whitespace-pre-wrap break-words text-xs">{receipt.note}</div></div>}
       <div className="whitespace-pre-wrap pt-2 text-center text-xs">{receipt.footer || "Thank you!"}</div>
-      <div className={`grid border-t pt-2 text-center text-xs ${receipt.review_url ? "grid-cols-2 gap-2" : "grid-cols-1"}`}>
+      <div className="grid grid-cols-1 border-t pt-2 text-center text-xs">
         <div className="flex flex-col items-center gap-1">
           <div className="font-bold">LINE友だち追加</div>
           <div className="text-[10px] leading-tight">LINEで無料査定・お得な情報<br />Add us on LINE</div>
-          <QRCodeSVG value={LINE_URL} size={96} level="M" marginSize={1} />
+          <QRCodeSVG value={LINE_URL} size={112} level="M" marginSize={1} />
           <div className="text-[10px]">ID: @844awkvy</div>
         </div>
-        {receipt.review_url && (
-          <div className="flex flex-col items-center gap-1">
-            <div className="font-bold">Google口コミ ★★★★★</div>
-            <div className="text-[10px] leading-tight">口コミをお願いします<br />Please leave a review</div>
-            <QRCodeSVG value={receipt.review_url} size={96} level="M" marginSize={1} />
-          </div>
-        )}
       </div>
       <div className="text-center text-[10px]">スマホのカメラで読み取ってください</div>
     </div>
