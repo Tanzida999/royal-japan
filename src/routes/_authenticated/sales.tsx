@@ -65,7 +65,7 @@ function Sales() {
   const { shopId: currentShop } = useCurrentShop();
   const shop = currentShop; // follows the shop picker at the top (owner: a shop or All shops)
   const [receipt, setReceipt] = useState<ReceiptData | null>(null);
-  const [fixInfo, setFixInfo] = useState<{ customer: string; phone: string; staff: string; no: string; payment: string; ems: boolean; cod: boolean } | null>(null);
+  const [fixInfo, setFixInfo] = useState<{ pays: { method: string; amount: number }[]; total: number; customer: string; phone: string; staff: string; no: string; payment: string; ems: boolean; cod: boolean } | null>(null);
   const [receiptId, setReceiptId] = useState("");
   const [noteDraft, setNoteDraft] = useState("");
   const [noteMsg, setNoteMsg] = useState("");
@@ -206,7 +206,7 @@ function Sales() {
                           const { data, error } = await supabase.from("receipts").select("*").eq("id", r.receipt_id).single();
                           if (error) return setReprintError(error.message);
                           const view = receiptView(data);
-                          setReceipt(view); setReceiptId(data.id); setFixInfo({ customer: data.customer_name ?? "", phone: data.customer_phone ?? "", staff: data.staff_code ?? "", no: data.receipt_no, payment: Array.isArray(data.payment_breakdown) && data.payment_breakdown.length > 1 ? "Split" : data.payment ?? "", ems: /EMS/.test(data.platform ?? ""), cod: Boolean(data.cod) }); setNoteDraft(view.note ?? ""); setNoteMsg(""); setDateDraft(new Date(new Date(data.created_at).getTime() + 9 * 3600_000).toISOString().slice(0, 10)); setDateReason(""); setDateMsg("");
+                          setReceipt(view); setReceiptId(data.id); setFixInfo({ pays: Array.isArray(data.payment_breakdown) ? data.payment_breakdown : [], total: data.total, customer: data.customer_name ?? "", phone: data.customer_phone ?? "", staff: data.staff_code ?? "", no: data.receipt_no, payment: Array.isArray(data.payment_breakdown) && data.payment_breakdown.length > 1 ? "Split" : data.payment ?? "", ems: /EMS/.test(data.platform ?? ""), cod: Boolean(data.cod) }); setNoteDraft(view.note ?? ""); setNoteMsg(""); setDateDraft(new Date(new Date(data.created_at).getTime() + 9 * 3600_000).toISOString().slice(0, 10)); setDateReason(""); setDateMsg("");
                         } else {
                           setReceiptId(""); setReceipt({ shop: r.shops?.name ?? "", receipt_no: r.receipt_no, date: jstDateTime(r.created_at), item: `${p?.models?.brand} ${p?.models?.model} ${p?.storage} ${p?.color}`, imei: p?.imei ?? "", price: r.sale_price, payment: r.payment, customer: r.customer_name ?? "", staff: staffName(r) });
                         }
@@ -252,7 +252,7 @@ function Sales() {
         )}
         {receiptId && canFixDate && fixInfo && <FixSaleBox key={receiptId} receiptId={receiptId} receiptNo={fixInfo.no} payment={fixInfo.payment} isEms={fixInfo.ems} cod={fixInfo.cod} />}
         {receiptId && isOwner && fixInfo && (
-          <OwnerSaleEditor key={`ed-${receiptId}-${autoEdit}`} startOpen={autoEdit} receiptId={receiptId} receiptNo={fixInfo.no} customer={fixInfo.customer} phone={fixInfo.phone} staffCode={fixInfo.staff}
+          <OwnerSaleEditor key={`ed-${receiptId}-${autoEdit}`} startOpen={autoEdit} payments={fixInfo.pays} receiptTotal={fixInfo.total} cod={fixInfo.cod} receiptId={receiptId} receiptNo={fixInfo.no} customer={fixInfo.customer} phone={fixInfo.phone} staffCode={fixInfo.staff}
             items={rows.filter((r) => r.receipt_id === receiptId && !r.returned_at).map((r) => ({ id: r.id, type: r.product_id ? "phone" as const : "line" as const, price: r.sale_price,
               name: `${r.products?.models?.brand ?? ""} ${r.products?.models?.model ?? ""}${r.product_id ? ` ${r.products?.storage ?? ""} · ${r.products?.product_code ?? ""}` : ""}`.trim() }))}
             onDeleted={() => { setReceipt(null); setReceiptId(""); }} />

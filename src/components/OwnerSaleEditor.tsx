@@ -8,7 +8,13 @@ import { Input } from "@/components/ui/input";
 export type EditItem = { id: string; type: "phone" | "line"; name: string; price: number };
 
 /** Owner only: change customer, staff and item prices of a sale, remove an item, or delete the whole sale. Everything is logged. */
-export function OwnerSaleEditor({ receiptId, receiptNo, items, customer, phone, staffCode, onDeleted, startOpen = false }: {
+const PAY_CHOICES = [["Cash", "Cash"], ["Card", "Credit card"], ["PayPay", "PayPay"], ["Bank", "Bank transfer"]] as const;
+type PayRow = { method: string; other: string; amount: string };
+const toRow = (p: { method: string; amount: number }): PayRow =>
+  PAY_CHOICES.some(([v]) => v === p.method) ? { method: p.method, other: "", amount: String(p.amount) } : { method: "Other", other: p.method, amount: String(p.amount) };
+
+export function OwnerSaleEditor({ receiptId, receiptNo, items, customer, phone, staffCode, onDeleted, startOpen = false, payments = [], receiptTotal, cod = false }: {
+  payments?: { method: string; amount: number }[]; receiptTotal?: number; cod?: boolean;
   startOpen?: boolean; receiptId: string; receiptNo: string; items: EditItem[]; customer: string; phone: string; staffCode: string; onDeleted: () => void;
 }) {
   const qc = useQueryClient();
@@ -24,6 +30,25 @@ export function OwnerSaleEditor({ receiptId, receiptNo, items, customer, phone, 
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
   const total = items.reduce((a, i) => a + (Number(prices[i.id]) || 0), 0);
+  // payments: any number of methods (split), incl. an "Other" method name; must add up to the sale total
+  const [savedTotal, setSavedTotal] = useState(receiptTotal ?? items.reduce((a, i) => a + i.price, 0));
+  const [pays, setPays] = useState<PayRow[]>(() => {
+    if (!payments.length) return [{ method: "Cash", other: "", amount: String(receiptTotal ?? 0) }];
+    const rows = payments.map(toRow);
+    // cash handed over includes the change given back: show only what was kept
+    let extra = rows.reduce((a, p) => a + (Number(p.amount) || 0), 0) - (receiptTotal ?? 0);
+    for (const r of rows) if (extra > 0 && r.method === "Cash") { const c = Math.min(extra, Number(r.amount) || 0); r.amount = String((Number(r.amount) || 0) - c); extra -= c; }
+    return rows;
+  });
+  const paySum = pays.reduce((a, p) => a + (Number(p.amount) || 0), 0);
+  const payLeft = savedTotal - paySum;
+  const setPay = (i: number, patch: Partial<PayRow>) => setPays(pays.map((p, j) => (j === i ? { ...p, ...patch } : p)));
+  async function savePayments() {
+    if (pays.some((p) => p.method === "Other" && !p.other.trim())) return setErr("Write the name of the other payment method");
+    if (payLeft !== 0) return setErr(payLeft > 0 ? `¥${payLeft.toLocaleString("ja-JP")} is still missing` : `¥${(-payLeft).toLocaleString("ja-JP")} too much`);
+    const r = await call("owner_set_payments", { _receipt_id: receiptId, _payments: pays.map((p) => ({ method: p.method === "Other" ? p.other.trim() : p.method, amount: Number(p.amount) || 0 })), _reason: reason });
+    if (r) setMsg("Payments saved");
+  }
   const oldTotal = items.reduce((a, i) => a + i.price, 0);
 
   async function refresh() {
@@ -41,7 +66,13 @@ export function OwnerSaleEditor({ receiptId, receiptNo, items, customer, phone, 
     const changed = items.filter((i) => String(i.price) !== prices[i.id]).map((i) => ({ id: i.id, type: i.type, price: Number(prices[i.id]) }));
     if (changed.some((c) => !Number.isFinite(c.price) || c.price < 0)) return setErr("Prices must be numbers (0 or more)");
     const r = await call("owner_edit_sale", { _receipt_id: receiptId, _customer_name: name, _customer_phone: tel, _staff_code: code, _prices: changed, _reason: reason });
-    if (r) setMsg(`Saved. New total ${yen(r.total ?? total)}`);
+    if (r) {
+      setMsg(`Saved. New total ${yen(r.total ?? total)}`);
+      const nt = r.total ?? total;
+      // one payment follows the new total by itself
+      if (nt !== savedTotal && pays.length === 1) setPays([{ ...pays[0], amount: String(nt) }]);
+      setSavedTotal(nt);
+    }
   }
   async function removeItem(i: EditItem) {
     if (!window.confirm(`Remove "${i.name}" (${yen(i.price)}) from ${receiptNo}?\n\n${i.type === "phone" ? "The phone goes back to stock." : "It is taken off the receipt."} The total changes. A copy is kept in the activity log.`)) return;
@@ -78,8 +109,31 @@ export function OwnerSaleEditor({ receiptId, receiptNo, items, customer, phone, 
           </div>
         ))}
         <p className="text-right text-sm">Total {total !== oldTotal ? <><s className="text-muted-foreground">{yen(oldTotal)}</s> → </> : null}<b>{yen(total)}</b></p>
-        <p className="text-xs text-muted-foreground">With one payment method the paid amount follows the new total. For a split payment the last payment changes. Check the payment with "Fix this sale" after.</p>
+        <p className="text-xs text-muted-foreground">Save the prices first; with one payment method the payment follows the new total, a split payment you fix below.</p>
       </div>
+      {!cod ? (
+        <div className="space-y-1.5 rounded-lg border bg-background p-2.5">
+          <p className="text-sm font-medium">How the customer paid <span className="font-normal text-muted-foreground">(sale total {yen(savedTotal)})</span></p>
+          {pays.map((p, i) => (
+            <div key={i} className="space-y-1">
+              <div className="flex flex-wrap items-center gap-1">
+                {PAY_CHOICES.map(([v, l]) => <Button key={v} type="button" size="sm" variant={p.method === v ? "default" : "outline"} onClick={() => setPay(i, { method: v })}>{l}</Button>)}
+                <Button type="button" size="sm" variant={p.method === "Other" ? "default" : "outline"} onClick={() => setPay(i, { method: "Other" })}>Other…</Button>
+              </div>
+              <div className="flex items-center gap-2">
+                {p.method === "Other" && <Input className="h-9 flex-1" placeholder="Method name, e.g. d払い, Rakuten Pay, gift card" maxLength={30} value={p.other} onChange={(e) => setPay(i, { other: e.target.value })} />}
+                <Input aria-label="Amount" inputMode="numeric" className={`h-9 text-right ${p.method === "Other" ? "w-28" : "w-36"}`} value={p.amount} onChange={(e) => setPay(i, { amount: e.target.value.replace(/\D/g, "") })} />
+                {pays.length > 1 && <Button type="button" size="sm" variant="ghost" className="text-red-700" onClick={() => setPays(pays.filter((_, j) => j !== i))}>✕</Button>}
+              </div>
+            </div>
+          ))}
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            <Button type="button" size="sm" variant="outline" onClick={() => setPays([...pays, { method: "PayPay", other: "", amount: payLeft > 0 ? String(payLeft) : "" }])}>+ Add another payment</Button>
+            <span className={`ml-auto text-sm font-semibold ${payLeft === 0 ? "text-emerald-700" : "text-amber-700"}`}>{payLeft === 0 ? "✓ Matches the total" : payLeft > 0 ? `¥${payLeft.toLocaleString("ja-JP")} missing` : `¥${(-payLeft).toLocaleString("ja-JP")} too much`}</span>
+          </div>
+          <Button size="sm" disabled={busy || payLeft !== 0} onClick={() => void savePayments()}>Save payments</Button>
+        </div>
+      ) : <p className="text-xs text-muted-foreground">COD sale: paid on delivery, the payment can't be changed.</p>}
       <Input placeholder="Reason (needed to delete), e.g. entered twice" value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} />
       {msg && <p role="status" className="text-sm font-semibold text-emerald-700">✓ {msg}</p>}
       {err && <p role="alert" className="text-sm font-semibold text-destructive">{err}</p>}
