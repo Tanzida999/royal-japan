@@ -87,7 +87,7 @@ export function ReturnSaleBox({ sale, shopId, onClose }: { sale: ReturnableSale;
     if (r1.error) { setBusy(false); return setMsg(r1.error.message); }
     // the credit was booked as a cash refund, so the new sale is paid with that cash plus the difference
     const payments = diff > 0
-      ? (diffMethod === "Cash" ? [{ method: "Cash", amount: agreed }] : [{ method: "Cash", amount: credit }, { method: diffMethod, amount: diff }])
+      ? (diffMethod === "Cash" ? [{ method: "Cash", amount: agreed }] : [{ method: "Cash", amount: credit }, diffMethod.startsWith("Card:") ? { method: "Card", card: diffMethod.slice(5), amount: diff } : { method: diffMethod, amount: diff }])
       : [{ method: "Cash", amount: agreed }];
     const name = `${newPhone.models?.brand ?? ""} ${newPhone.models?.model ?? ""} ${newPhone.storage ?? ""}`.trim();
     const { data: r, error } = await db.rpc("complete_pos_sale", {
@@ -131,7 +131,7 @@ export function ReturnSaleBox({ sale, shopId, onClose }: { sale: ReturnableSale;
       <div className="space-y-3 rounded-xl border-2 border-emerald-600/40 bg-emerald-50 p-4 text-sm dark:bg-emerald-950/30">
         <p className="font-semibold">✓ {sale.item} taken back. It is now in <strong>Stock → In repair</strong> with the reason "{reason}".</p>
         {kind === "exchange" && newReceipt
-          ? <p>New sale <strong>{newReceipt}</strong>: {newPhone ? `${newPhone.models?.brand} ${newPhone.models?.model}` : ""} for {yen(agreed)}. {diff > 0 ? <>Customer paid <strong>{yen(diff)}</strong> more ({diffMethod}).</> : diff < 0 ? <>Give the customer <strong>{yen(-diff)}</strong> back in cash.</> : <>No money changes hands.</>}</p>
+          ? <p>New sale <strong>{newReceipt}</strong>: {newPhone ? `${newPhone.models?.brand} ${newPhone.models?.model}` : ""} for {yen(agreed)}. {diff > 0 ? <>Customer paid <strong>{yen(diff)}</strong> more ({diffMethod.startsWith("Card:") ? `Credit card · ${diffMethod.slice(5)}` : payLabel(diffMethod)}).</> : diff < 0 ? <>Give the customer <strong>{yen(-diff)}</strong> back in cash.</> : <>No money changes hands.</>}</p>
           : kind === "exchange"
           ? <p>Now sell the replacement phone in New Sale. The payment screen shows the credit of <strong>{yen(Number(refund) || 0)}</strong>: the customer pays only the difference.</p>
           : <p>Give the customer <strong>{yen(Number(refund) || 0)}</strong> ({method}). It is in today's close report under Refunds.</p>}
@@ -197,9 +197,9 @@ export function ReturnSaleBox({ sale, shopId, onClose }: { sale: ReturnableSale;
               </div>
               {diff > 0 && (
                 <div className="flex flex-wrap gap-1.5">
-                  {METHODS.map((m) => (
+                  {["Cash", "Card:SMBC", "Card:KPay", "PayPay", "Bank"].map((m) => (
                     <button key={m} type="button" aria-pressed={diffMethod === m} onClick={() => setDiffMethod(m)}
-                      className={`rounded-full border px-3 py-1 text-sm ${diffMethod === m ? "border-primary bg-primary text-primary-foreground" : "hover:border-primary/60"}`}>{payLabel(m)}</button>
+                      className={`rounded-full border px-3 py-1 text-sm ${diffMethod === m ? "border-primary bg-primary text-primary-foreground" : "hover:border-primary/60"}`}>{m.startsWith("Card:") ? `Credit card · ${m.slice(5)}` : payLabel(m)}</button>
                   ))}
                 </div>
               )}

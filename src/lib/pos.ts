@@ -29,3 +29,8 @@ export function transferTiming(start: string, limit: number, now: Date) {
 /** What staff and customers see for a payment method (stored values stay Cash/Card/PayPay/Bank/COD). */
 export const PAY_LABEL: Record<string, string> = { Cash: "Cash", Card: "Credit card", PayPay: "PayPay", Bank: "Bank transfer", COD: "COD", Split: "Split" };
 export const payLabel = (m: string | null | undefined) => (m ? PAY_LABEL[m] ?? m : "");
+
+/** Credit card machines (owner 2026-12-08). Saved as `card` on the Card payment in receipts.payment_breakdown. */
+export const CARD_TYPES = ["SMBC", "KPay"] as const;
+/** "Credit card · SMBC" for a payment part. */
+export const partLabel = (p: { method: string; card?: string | null }) => (p.method === "Card" && p.card ? `${payLabel("Card")} · ${p.card}` : payLabel(p.method));

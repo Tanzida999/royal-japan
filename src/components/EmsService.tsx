@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 
-const METHODS = [["Cash", "Cash"], ["Card", "Credit card"], ["PayPay", "PayPay"], ["Bank", "Bank"]] as const;
+const METHODS = [["Cash", "Cash"], ["Card:SMBC", "Credit card · SMBC"], ["Card:KPay", "Credit card · KPay"], ["PayPay", "PayPay"], ["Bank", "Bank"]] as const;
 export const EMS_SERVICE_PLATFORM = "EMS service";
 
 /**
@@ -60,7 +60,7 @@ export function EmsServiceDialog({ onClose }: { onClose: () => void }) {
       const { data: r, error: e } = await db.rpc("complete_pos_sale", {
         _shop: shopId, _staff_code: me.staff_code,
         _items: [{ id: crypto.randomUUID(), kind: "custom", name: "EMS service", price: amount, quantity: 1, discount: 0 }],
-        _discount: 0, _payments: [{ method, amount }],
+        _discount: 0, _payments: [method.startsWith("Card:") ? { method: "Card", card: method.slice(5), amount } : { method, amount }],
         _customer: null, _customer_name: name.trim(), _customer_phone: phone.trim(), _key: key,
         _channel: "online",
         _shipping: { platform: EMS_SERVICE_PLATFORM, cod: false, fee: 0, carrier: "EMS", tracking_number: number, recipient_name: name.trim(), recipient_phone: phone.trim(), postal_code: "", address: address.trim() },

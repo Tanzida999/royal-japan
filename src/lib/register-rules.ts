@@ -1,5 +1,6 @@
 export type RegisterLine = { id: string; kind: 'phone' | 'accessory' | 'custom'; name: string; price: number; quantity: number; discount: number; added: string; stock: number; detail?: string; imei?: string; carrier?: string | null; tracking?: string | null };
-export type Tender = { method: 'Cash' | 'Card' | 'PayPay' | 'Bank' | 'COD'; amount: number };
+/** card = which card terminal (SMBC / KPay) for method Card; saved inside receipts.payment_breakdown. */
+export type Tender = { method: 'Cash' | 'Card' | 'PayPay' | 'Bank' | 'COD'; amount: number; card?: string };
 export function inclusiveTax(total: number) { return Math.floor(total * 10 / 110); }
 export function discountAmount(base: number, value: number, percent: boolean) {
   if (!Number.isFinite(value) || value < 0 || (percent && value > 100)) throw new Error('Invalid discount');

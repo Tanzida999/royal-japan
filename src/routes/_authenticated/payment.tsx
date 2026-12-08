@@ -1,4 +1,4 @@
-import { payLabel } from '@/lib/pos';
+import { CARD_TYPES, payLabel } from '@/lib/pos';
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
@@ -95,6 +95,7 @@ function Payment() {
     try { tender = tenderTotals(grand, payments); } catch (e) { issue = e instanceof Error ? e.message : 'Invalid payment'; }
   }
   if (!issue && online && cod && !fee) issue = 'Pick the COD shipping fee';
+  if (!issue && payments.some((p) => p.method === 'Card' && !p.card)) issue = 'Credit card: pick the card machine (SMBC or KPay)';
   // EMS numbers are usually EA123456789JP, but receipts from other post offices / countries differ: only block clearly broken input
   if (!issue && ems && tracking.trim() && !/^[A-Z0-9-]{8,40}$/.test(tracking.replace(/\s/g, '').toUpperCase())) issue = 'Check the EMS number (letters and numbers only, from the EMS receipt)';
 
@@ -331,6 +332,15 @@ function Payment() {
                 <Input aria-label={`${p.method} amount`} type="number" min={0} readOnly={p.method === 'COD'} className="h-14 max-w-52 text-right text-xl" value={p.amount || ''}
                   onChange={(e) => setPayments(payments.map((v) => v.method === p.method ? { ...v, amount: Number(e.target.value) } : v))} />
               </label>
+              {p.method === 'Card' && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm text-muted-foreground">Card machine:</span>
+                  {CARD_TYPES.map((c) => (
+                    <Button key={c} type="button" variant={p.card === c ? 'default' : 'outline'} className="h-11 min-w-24" onClick={() => setPayments(payments.map((v) => v.method === 'Card' ? { ...v, card: c } : v))}>{c}</Button>
+                  ))}
+                  {!p.card && <span className="text-sm font-semibold text-amber-700">pick one</span>}
+                </div>
+              )}
               {p.method === 'Cash' && (
                 <div className="grid grid-cols-4 gap-2">
                   {[0, 1000, 5000, 10000].map((n) => (

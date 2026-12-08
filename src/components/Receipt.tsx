@@ -1,4 +1,4 @@
-import { payLabel } from "@/lib/pos";
+import { partLabel, payLabel } from "@/lib/pos";
 import { yen } from "@/lib/app";
 import { QRCodeSVG } from "qrcode.react";
 import { ShopLogo } from "./ShopLogo";
@@ -26,7 +26,7 @@ export type ReceiptData = {
   paid?: number;
   change?: number;
   tax?: number | undefined;
-  payments?: { method: string; amount: number }[];
+  payments?: { method: string; amount: number; card?: string }[];
   delivery?: string | undefined;
   addressee?: string | undefined;
   purpose?: string | undefined;
@@ -56,7 +56,7 @@ export function Receipt({ receipt, format = "thermal" }: { receipt: ReceiptData;
       <div className="flex justify-between"><span>Paid</span><span>{yen(receipt.paid ?? receipt.price)}</span></div>
       <div className="flex justify-between"><span>Change</span><span>{yen(receipt.change ?? 0)}</span></div>
       {receipt.tax !== undefined && <div className="flex justify-between text-xs"><span>Incl. consumption tax (10%)</span><span>{yen(receipt.tax)}</span></div>}
-      {receipt.payments?.map(p => <div key={p.method} className="flex justify-between text-xs"><span>{payLabel(p.method)}</span><span>{yen(p.amount)}</span></div>)}
+      {receipt.payments?.map(p => <div key={p.method} className="flex justify-between text-xs"><span>{partLabel(p)}</span><span>{yen(p.amount)}</span></div>)}
       <div className="flex justify-between text-xs">
         <span>Payment</span>
         <span>{payLabel(receipt.payment)}</span>

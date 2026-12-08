@@ -61,7 +61,7 @@ type SaleLike = {
 const fmtDay = (d: string) => new Date(`${d}T12:00:00+09:00`).toLocaleDateString("en-GB", { timeZone: "Asia/Tokyo", day: "numeric", month: "short", year: "numeric" });
 
 /** Sales summary for a JST date range (default: today). Follows the page's shop choice; returns are not counted. */
-export type ReceiptMoney = { id: string; shop_id: string; created_at: string; total: number; change_due: number | null; payment: string | null; payment_breakdown: { method: string; amount: number }[] | null; cod: boolean | null };
+export type ReceiptMoney = { id: string; shop_id: string; created_at: string; total: number; change_due: number | null; payment: string | null; payment_breakdown: { method: string; amount: number; card?: string }[] | null; cod: boolean | null };
 type Ship = { carrier: string | null; status: string; platform?: string | null } | undefined;
 const METHOD_LABEL: Record<string, string> = { Cash: "Cash", Card: "Credit card", PayPay: "PayPay", Bank: "Bank transfer", COD: "COD" };
 
@@ -83,7 +83,9 @@ export function receiptMoney(rc: ReceiptMoney, sh: Ship) {
   for (const pt of parts) {
     let amt = Number(pt.amount) || 0;
     if (pt.method === "Cash" && change > 0) { const c = Math.min(change, amt); amt -= c; change -= c; }
-    const k = pt.method === "COD" || rc.cod ? (sh?.status === "delivered" ? "COD (delivered)" : "COD not delivered yet") : METHOD_LABEL[pt.method] ?? pt.method;
+    const card = (pt as { card?: string }).card;
+    const k = pt.method === "COD" || rc.cod ? (sh?.status === "delivered" ? "COD (delivered)" : "COD not delivered yet")
+      : pt.method === "Card" && card ? `Credit card · ${card}` : METHOD_LABEL[pt.method] ?? pt.method;
     out[k] = (out[k] ?? 0) + amt;
   }
   return out;

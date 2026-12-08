@@ -8,10 +8,15 @@ import { Input } from "@/components/ui/input";
 export type EditItem = { id: string; type: "phone" | "line"; name: string; price: number };
 
 /** Owner only: change customer, staff and item prices of a sale, remove an item, or delete the whole sale. Everything is logged. */
-const PAY_CHOICES = [["Cash", "Cash"], ["Card", "Credit card"], ["PayPay", "PayPay"], ["Bank", "Bank transfer"]] as const;
+// chip value → stored method (+ card machine for credit cards)
+const PAY_CHOICES = [["Cash", "Cash"], ["Card:SMBC", "Credit card · SMBC"], ["Card:KPay", "Credit card · KPay"], ["PayPay", "PayPay"], ["Bank", "Bank transfer"]] as const;
 type PayRow = { method: string; other: string; amount: string };
-const toRow = (p: { method: string; amount: number }): PayRow =>
-  PAY_CHOICES.some(([v]) => v === p.method) ? { method: p.method, other: "", amount: String(p.amount) } : { method: "Other", other: p.method, amount: String(p.amount) };
+const toRow = (p: { method: string; amount: number; card?: string }): PayRow => {
+  const v = p.method === "Card" ? `Card:${p.card ?? ""}` : p.method;
+  if (PAY_CHOICES.some(([c]) => c === v)) return { method: v, other: "", amount: String(p.amount) };
+  if (p.method === "Card") return { method: "Card:", other: "", amount: String(p.amount) }; // old card sale without machine → staff must pick
+  return { method: "Other", other: p.method, amount: String(p.amount) };
+};
 
 export function OwnerSaleEditor({ receiptId, receiptNo, items, customer, phone, staffCode, onDeleted, startOpen = false, payments = [], receiptTotal, cod = false }: {
   payments?: { method: string; amount: number }[]; receiptTotal?: number; cod?: boolean;
@@ -45,8 +50,9 @@ export function OwnerSaleEditor({ receiptId, receiptNo, items, customer, phone, 
   const setPay = (i: number, patch: Partial<PayRow>) => setPays(pays.map((p, j) => (j === i ? { ...p, ...patch } : p)));
   async function savePayments() {
     if (pays.some((p) => p.method === "Other" && !p.other.trim())) return setErr("Write the name of the other payment method");
+    if (pays.some((p) => p.method === "Card:")) return setErr("Credit card: pick SMBC or KPay");
     if (payLeft !== 0) return setErr(payLeft > 0 ? `¥${payLeft.toLocaleString("ja-JP")} is still missing` : `¥${(-payLeft).toLocaleString("ja-JP")} too much`);
-    const r = await call("owner_set_payments", { _receipt_id: receiptId, _payments: pays.map((p) => ({ method: p.method === "Other" ? p.other.trim() : p.method, amount: Number(p.amount) || 0 })), _reason: reason });
+    const r = await call("owner_set_payments", { _receipt_id: receiptId, _payments: pays.map((p) => p.method.startsWith("Card:") ? { method: "Card", card: p.method.slice(5), amount: Number(p.amount) || 0 } : { method: p.method === "Other" ? p.other.trim() : p.method, amount: Number(p.amount) || 0 }), _reason: reason });
     if (r) setMsg("Payments saved");
   }
   const oldTotal = items.reduce((a, i) => a + i.price, 0);
@@ -116,6 +122,7 @@ export function OwnerSaleEditor({ receiptId, receiptNo, items, customer, phone, 
           <p className="text-sm font-medium">How the customer paid <span className="font-normal text-muted-foreground">(sale total {yen(savedTotal)})</span></p>
           {pays.map((p, i) => (
             <div key={i} className="space-y-1">
+              {p.method === "Card:" && <p className="text-xs font-semibold text-amber-700">Credit card — pick SMBC or KPay</p>}
               <div className="flex flex-wrap items-center gap-1">
                 {PAY_CHOICES.map(([v, l]) => <Button key={v} type="button" size="sm" variant={p.method === v ? "default" : "outline"} onClick={() => setPay(i, { method: v })}>{l}</Button>)}
                 <Button type="button" size="sm" variant={p.method === "Other" ? "default" : "outline"} onClick={() => setPay(i, { method: "Other" })}>Other…</Button>
