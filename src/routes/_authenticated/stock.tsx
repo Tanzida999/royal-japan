@@ -29,6 +29,9 @@ function Stock() {
   const { shopId: shop } = useCurrentShop();
   const [hasTracking, setHasTracking] = useState(false);
   const [bookedOnly, setBookedOnly] = useState(false);
+  // model filter: "s:iPhone 18" = the whole series, "m:iPhone 18 Pro Max" = that model only
+  const [modelPick, setModelPick] = useState("");
+  const [storagePick, setStoragePick] = useState("");
   const [label, setLabel] = useState<LabelData | null>(null);
 
   const { data: rows = [], isLoading } = useQuery({
@@ -72,10 +75,24 @@ function Stock() {
   });
 
   const q = search.trim().toLowerCase();
+  const inScope = (r: ProductRow) => bookedOnly || !shop || r.current_shop_id === shop;
+  const modelName = (r: ProductRow) => (r.models?.model ?? "").trim();
+  const seriesOf = (m: string) => m.split(/\s+/).slice(0, 2).join(" ");
+  const scoped = rows.filter((r) => inScope(r) && r.status === "in_stock");
+  const modelList = [...new Set(scoped.map(modelName).filter(Boolean))].sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
+  const seriesList = [...new Set(modelList.map(seriesOf))].filter((x) => modelList.filter((m) => seriesOf(m) === x).length > 1);
+  const modelOk = (r: ProductRow) => {
+    if (!modelPick) return true;
+    const m = modelName(r);
+    return modelPick.startsWith("s:") ? seriesOf(m) === modelPick.slice(2) : m === modelPick.slice(2);
+  };
+  const storageList = [...new Set(scoped.filter(modelOk).map((r) => r.storage).filter(Boolean))].sort((a, b) => storageGb(a) - storageGb(b));
   const matches = rows.filter(
     (r) =>
       (bookedOnly || !shop || r.current_shop_id === shop) && // booked list: every shop, so staff see all holds
       (!hasTracking || Boolean(r.tracking_number)) &&
+      modelOk(r) &&
+      (!storagePick || r.storage === storagePick) &&
       (!bookedOnly || Boolean(bookings[r.id])) &&
       (!q ||
         [r.product_code, r.imei, r.models?.brand, r.models?.model, r.color, r.storage, addedBy(r)]
@@ -105,12 +122,25 @@ function Stock() {
       <div className="page-toolbar">
         <h1 className="mr-auto text-2xl font-bold">Stock ({filtered.length})</h1>
         <Input className="w-full sm:w-64" placeholder="Search code, IMEI, model, staff…" value={search} onChange={(e) => setSearch(e.target.value)} />
+        <select aria-label="Filter by model" className="h-9 rounded-md border bg-background px-2 text-sm" value={modelPick} onChange={(e) => { setModelPick(e.target.value); setStoragePick(""); }}>
+          <option value="">All models</option>
+          {seriesList.length > 0 && <optgroup label="Whole series">{seriesList.map((x) => <option key={x} value={`s:${x}`}>{x} — all</option>)}</optgroup>}
+          <optgroup label="Model">{modelList.map((m) => <option key={m} value={`m:${m}`}>{m}</option>)}</optgroup>
+        </select>
+        {modelPick && (
+          <select aria-label="Filter by storage" className="h-9 rounded-md border bg-background px-2 text-sm" value={storagePick} onChange={(e) => setStoragePick(e.target.value)}>
+            <option value="">All storage</option>
+            {storageList.map((x) => <option key={x} value={x}>{x}</option>)}
+          </select>
+        )}
+        {(modelPick || storagePick) && <Button type="button" size="sm" variant="ghost" onClick={() => { setModelPick(""); setStoragePick(""); }}>✕ Clear</Button>}
         <PhoneLookup />
         <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" checked={hasTracking} onChange={(e) => setHasTracking(e.target.checked)} />Has tracking</label>
         <Button type="button" size="sm" variant={bookedOnly ? "default" : "outline"} onClick={() => setBookedOnly(!bookedOnly)}>📅 On hold — all shops ({rows.filter((r) => bookings[r.id]).length})</Button>
 
       </div>
       <StockToday rows={rows} shopId={shop ?? ""} costs={costs} isOwner={isOwner} />
+      {modelPick && <ModelSummary rows={filtered} />}
       <div className="overflow-x-auto rounded-xl border bg-card">
         <table className="w-full text-sm">
           <thead className="bg-muted text-left">
@@ -210,6 +240,32 @@ function Stock() {
           </table>
         </div>
       )}
+    </div>
+  );
+}
+
+const storageGb = (x: string | null | undefined) => { const m = /([\d.]+)\s*(TB|GB)/i.exec(x ?? ""); return m ? Number(m[1]) * (m[2].toUpperCase() === "TB" ? 1024 : 1) : 0; };
+
+/** Units in stock for the chosen model, grouped by model, storage, condition and selling price. */
+function ModelSummary({ rows }: { rows: ProductRow[] }) {
+  const groups = new Map<string, { model: string; storage: string; condition: string; price: number; n: number }>();
+  for (const r of rows) {
+    const g = { model: r.models?.model ?? "", storage: r.storage ?? "", condition: r.condition ?? "", price: r.selling_price ?? 0 };
+    const k = [g.model, g.storage, g.condition, g.price].join("|");
+    const cur = groups.get(k); if (cur) cur.n += 1; else groups.set(k, { ...g, n: 1 });
+  }
+  const list = [...groups.values()].sort((a, b) => a.model.localeCompare(b.model, "en", { numeric: true }) || storageGb(a.storage) - storageGb(b.storage) || a.price - b.price);
+  if (!list.length) return null;
+  return (
+    <div className="rounded-xl border bg-card p-3 text-sm">
+      <div className="mb-2 font-semibold">{rows.length} in stock</div>
+      <div className="flex flex-wrap gap-2">
+        {list.map((g) => (
+          <span key={[g.model, g.storage, g.condition, g.price].join("|")} className="rounded-full border px-3 py-1">
+            {g.model} {g.storage} · {g.condition} · {yen(g.price)} <b>×{g.n}</b>
+          </span>
+        ))}
+      </div>
     </div>
   );
 }
