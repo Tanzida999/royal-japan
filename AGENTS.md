@@ -170,3 +170,4 @@
 - Receipts: every receipt (thermal, A4, reprints from Sales History) prints a LINE add-friend QR (`LINE_URL` in src/lib/pos.ts, @844awkvy) (the Google review QR was removed on request; review_url stays in shops but is not printed); the customer's online receipt page (/receipt/$token) has a green LINE button.
 - Stock page: model filter (whole series e.g. 'iPhone 18 — all', or one model e.g. 'iPhone 18 Pro Max'; exact match, so 18 Pro does not include 18 Pro Max), then a storage filter; a summary shows units per model/storage/condition/price.
 - Owner sale editor (✎ Edit): each sold phone has a 'Purchase price (cost)' box under its price; Save changes calls set_product_cost (logged) and shows profit. Phones with no cost are marked 'not entered'.
+- EMS service tile: EMS number is optional (saved as no tracking; add it later from Sales History → Edit tracking).

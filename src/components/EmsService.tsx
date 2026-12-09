@@ -53,7 +53,7 @@ export function EmsServiceDialog({ onClose }: { onClose: () => void }) {
     setError("");
     if (!shopId) return setError("Pick your shop at the top of the page first.");
     if (!me?.staff_code) return setError("Your account has no staff code. Ask the owner.");
-    if (!numberOk) return setError("Type or scan the EMS number from the EMS receipt.");
+    if (number && !numberOk) return setError("Check the EMS number (letters and numbers only) — or leave it empty and add it later.");
     if (!Number.isSafeInteger(amount) || amount <= 0) return setError("Enter the EMS charge (¥).");
     setBusy(true);
     try {
@@ -63,7 +63,7 @@ export function EmsServiceDialog({ onClose }: { onClose: () => void }) {
         _discount: 0, _payments: [method.startsWith("Card:") ? { method: "Card", card: method.slice(5), amount } : { method, amount }],
         _customer: null, _customer_name: name.trim(), _customer_phone: phone.trim(), _key: key,
         _channel: "online",
-        _shipping: { platform: EMS_SERVICE_PLATFORM, cod: false, fee: 0, carrier: "EMS", tracking_number: number, recipient_name: name.trim(), recipient_phone: phone.trim(), postal_code: "", address: address.trim() },
+        _shipping: { platform: EMS_SERVICE_PLATFORM, cod: false, fee: 0, carrier: "EMS", tracking_number: number || null, recipient_name: name.trim(), recipient_phone: phone.trim(), postal_code: "", address: address.trim() },
       });
       if (e) throw new Error(/Custom items are turned off/.test(e.message) ? "Custom items are turned off for this shop. Ask the owner to turn them on (Settings)." : e.message);
       const note = ["EMS service (customer's own parcel)", contents.trim() && `Contents: ${contents.trim()}`].filter(Boolean).join(" · ").slice(0, 500);
@@ -94,7 +94,7 @@ export function EmsServiceDialog({ onClose }: { onClose: () => void }) {
             <p className="text-sm text-muted-foreground">A customer's own parcel or phone that we only send by EMS (not our stock). Shop: <strong className="text-foreground">{shopName}</strong></p>
 
             <div className="space-y-1">
-              <div className="flex items-center justify-between gap-2"><span className="text-sm font-semibold">1 · EMS number <span className="text-destructive">*</span></span>
+              <div className="flex items-center justify-between gap-2"><span className="text-sm font-semibold">1 · EMS number <span className="font-normal text-muted-foreground">(optional — add it later in Sales History when you have it)</span></span>
                 <CameraScan label="Scan" title="Scan the EMS barcode" onScan={(c) => setTracking(c.toUpperCase().replace(/[^A-Z0-9]/g, ""))} />
               </div>
               <Input aria-label="EMS number" className={`h-12 font-mono text-lg uppercase tracking-wider ${number && !numberOk ? "border-destructive" : looksEms ? "border-emerald-600" : ""}`} placeholder="EA123456789JP" maxLength={40} value={tracking} onChange={(e) => setTracking(e.target.value)} />
