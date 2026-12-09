@@ -253,7 +253,7 @@ function Sales() {
         {receiptId && canFixDate && fixInfo && <FixSaleBox key={receiptId} receiptId={receiptId} receiptNo={fixInfo.no} payment={fixInfo.payment} isEms={fixInfo.ems} cod={fixInfo.cod} />}
         {receiptId && isOwner && fixInfo && (
           <OwnerSaleEditor key={`ed-${receiptId}-${autoEdit}`} startOpen={autoEdit} payments={fixInfo.pays} receiptTotal={fixInfo.total} cod={fixInfo.cod} receiptId={receiptId} receiptNo={fixInfo.no} customer={fixInfo.customer} phone={fixInfo.phone} staffCode={fixInfo.staff}
-            items={rows.filter((r) => r.receipt_id === receiptId && !r.returned_at).map((r) => ({ id: r.id, type: r.product_id ? "phone" as const : "line" as const, price: r.sale_price,
+            items={rows.filter((r) => r.receipt_id === receiptId && !r.returned_at).map((r) => ({ id: r.id, type: r.product_id ? "phone" as const : "line" as const, price: r.sale_price, productId: r.product_id, cost: r.product_id ? costs[r.product_id] ?? null : null,
               name: `${r.products?.models?.brand ?? ""} ${r.products?.models?.model ?? ""}${r.product_id ? ` ${r.products?.storage ?? ""} · ${r.products?.product_code ?? ""}` : ""}`.trim() }))}
             onDeleted={() => { setReceipt(null); setReceiptId(""); }} />
         )}

@@ -5,7 +5,7 @@ import { yen } from "@/lib/app";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
-export type EditItem = { id: string; type: "phone" | "line"; name: string; price: number };
+export type EditItem = { id: string; type: "phone" | "line"; name: string; price: number; productId?: string | null; cost?: number | null };
 
 /** Owner only: change customer, staff and item prices of a sale, remove an item, or delete the whole sale. Everything is logged. */
 // chip value → stored method (+ card machine for credit cards)
@@ -30,6 +30,9 @@ export function OwnerSaleEditor({ receiptId, receiptNo, items, customer, phone, 
   const [tel, setTel] = useState(phone);
   const [code, setCode] = useState(staffCode);
   const [prices, setPrices] = useState<Record<string, string>>(() => Object.fromEntries(items.map((i) => [i.id, String(i.price)])));
+  // purchase price (cost) of each sold phone: owner can add or correct it here
+  const [costs, setCosts] = useState<Record<string, string>>(() => Object.fromEntries(items.filter((i) => i.productId).map((i) => [i.id, i.cost ? String(i.cost) : ""])));
+  const [savedCosts, setSavedCosts] = useState(costs);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
@@ -58,7 +61,7 @@ export function OwnerSaleEditor({ receiptId, receiptNo, items, customer, phone, 
   const oldTotal = items.reduce((a, i) => a + i.price, 0);
 
   async function refresh() {
-    await Promise.all(["sales-list", "shipments", "stock", "dashboard", "register"].map((k) => qc.invalidateQueries({ queryKey: [k] })));
+    await Promise.all(["sales-list", "shipments", "stock", "stock-costs", "dashboard", "register"].map((k) => qc.invalidateQueries({ queryKey: [k] })));
   }
   async function call(fn: string, args: Record<string, unknown>) {
     setBusy(true); setErr(""); setMsg("");
@@ -71,6 +74,14 @@ export function OwnerSaleEditor({ receiptId, receiptNo, items, customer, phone, 
   async function save() {
     const changed = items.filter((i) => String(i.price) !== prices[i.id]).map((i) => ({ id: i.id, type: i.type, price: Number(prices[i.id]) }));
     if (changed.some((c) => !Number.isFinite(c.price) || c.price < 0)) return setErr("Prices must be numbers (0 or more)");
+    const costChanged = items.filter((i) => i.productId && costs[i.id] !== savedCosts[i.id] && costs[i.id] !== "");
+    if (costChanged.some((i) => Number(costs[i.id]) <= 0)) return setErr("Purchase price must be more than ¥0");
+    for (const i of costChanged) {
+      if (!(await call("set_product_cost", { _product_id: i.productId, _purchase_price: Number(costs[i.id]) }))) return;
+    }
+    if (costChanged.length) setSavedCosts({ ...savedCosts, ...Object.fromEntries(costChanged.map((i) => [i.id, costs[i.id]])) });
+    const otherChanges = changed.length || name !== customer || tel !== phone || code !== staffCode;
+    if (!otherChanges) { if (costChanged.length) setMsg(`Purchase price saved (${costChanged.length} phone${costChanged.length === 1 ? "" : "s"})`); return; }
     const r = await call("owner_edit_sale", { _receipt_id: receiptId, _customer_name: name, _customer_phone: tel, _staff_code: code, _prices: changed, _reason: reason });
     if (r) {
       setMsg(`Saved. New total ${yen(r.total ?? total)}`);
@@ -113,7 +124,18 @@ export function OwnerSaleEditor({ receiptId, receiptNo, items, customer, phone, 
             <Input aria-label={`Price of ${i.name}`} inputMode="numeric" className="h-9 w-28 text-right" value={prices[i.id]} onChange={(e) => setPrices({ ...prices, [i.id]: e.target.value.replace(/\D/g, "") })} />
             <Button size="sm" variant="ghost" className="text-red-700" disabled={busy} title="Remove this item" onClick={() => void removeItem(i)}>✕</Button>
           </div>
-        ))}
+        )).flatMap((row, k) => {
+          const i = items[k];
+          if (!i.productId) return [row];
+          const c = Number(costs[i.id]) || 0, p = Number(prices[i.id]) || 0;
+          return [row, (
+            <div key={`c-${i.id}`} className="-mt-0.5 flex items-center gap-2 pl-3 text-xs">
+              <span className={`min-w-0 flex-1 ${c ? "text-muted-foreground" : "font-semibold text-amber-700"}`}>↳ Purchase price (cost){c ? ` · profit ${yen(p - c)}` : " — not entered"}</span>
+              <Input aria-label={`Purchase price of ${i.name}`} inputMode="numeric" placeholder="¥ cost" className="h-8 w-28 text-right text-xs" value={costs[i.id] ?? ""} onChange={(e) => setCosts({ ...costs, [i.id]: e.target.value.replace(/\D/g, "") })} />
+              <span className="w-9" />
+            </div>
+          )];
+        })}
         <p className="text-right text-sm">Total {total !== oldTotal ? <><s className="text-muted-foreground">{yen(oldTotal)}</s> → </> : null}<b>{yen(total)}</b></p>
         <p className="text-xs text-muted-foreground">Save the prices first; with one payment method the payment follows the new total, a split payment you fix below.</p>
       </div>
