@@ -122,7 +122,7 @@ export function EmsServiceDialog({ onClose }: { onClose: () => void }) {
             {error && <p role="alert" className="text-sm font-semibold text-destructive">{error}</p>}
             <div className="sticky bottom-0 flex justify-end gap-2 bg-background pt-2">
               <Button variant="outline" disabled={busy} onClick={onClose}>Cancel</Button>
-              <Button disabled={busy || !numberOk || !(amount > 0)} onClick={() => void save()}>{busy ? "Saving…" : `Save EMS${amount > 0 ? ` · ${yen(amount)}` : ""}`}</Button>
+              <Button disabled={busy || (Boolean(number) && !numberOk) || !(amount > 0)} onClick={() => void save()}>{busy ? "Saving…" : `Save EMS${amount > 0 ? ` · ${yen(amount)}` : ""}`}</Button>
             </div>
           </div>
         )}
